@@ -18,67 +18,66 @@
 
 # <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="/Pinnest/Icon/Pinnest-iOS-Dark-1024x1024@1x.png?raw=true" /><img width="172" src="/Pinnest/Icon/Pinnest-iOS-Default-1024x1024@1x.png?raw=true" /></picture><br />Pinnest</p><br />
 
-###### <p align="center">Keep a reference exactly where you need it.</p>
+###### <p align="center">Keep image references in sight without leaving your workspace.</p>
 
 ### <div><!--Empty Lines--><br /><br /></div>
 
-Pinnest is a native macOS menu bar utility for placing clipboard images above your work as lightweight, temporary references.
+Pinnest is a native macOS menu bar app that keeps images floating above other windows. Use it for a design reference, a screenshot, or anything else you need to see while you work.
 
-Copy an image, pin it from the menu bar, and keep working. Each image remains independent: move it, scale toward the pointer, rotate it, adjust its opacity, let clicks pass through it, or keep it on one Desktop. The toolbar stays hidden until you need it.
+Create pins from the clipboard, image files, Finder's **Open With** menu, the macOS Share menu, or by dropping images onto the menu bar icon. Each pin has its own position, size, rotation, opacity, and Desktop behavior.
 
-## Features
+## What it can do
 
-- **Pin from the clipboard:** Create an independent floating reference from the newest clipboard image with one menu command or <kbd>⌘V</kbd>.
-- **Always where you need it:** Pins float above ordinary windows and can appear on every virtual Desktop. Enable **Stubborn** to keep a pin on its current Desktop instead.
-- **Pointer-anchored zoom:** Large images open scaled to fit the display’s usable area; smaller images open at 100%. Scroll to zoom toward the pointer, or reset to native size (one image pixel per display pixel). Use <kbd>⌘</kbd>+scroll to change opacity from 10% to 100%.
-- **Hover toolbar:** Close, copy, drag as a promised PNG file, rotate in either direction, enter exact scale and opacity values, reset, move, toggle piercing, or toggle Stubborn mode.
-- **Piercing mode:** Make the image transparent to mouse input while its toolbar remains interactive, so you can reference it without blocking the application underneath.
-- **Spaces and full screen:** Shared pins remain at the same position across Spaces and over full-screen applications. Desktop-local pins participate in Mission Control normally.
-- **Native utility behavior:** Menu-bar-only lifecycle, Launch at Login, signed Sparkle update support, English, and Simplified Chinese.
+- **Stay out of the way.** Pinnest has no Dock window. A pin's controls appear when you hover over it and hide when you move away.
+- **Place and resize precisely.** New pins open on the active display. Large images are scaled to its usable area; smaller images open at native size. Scroll over a pin to zoom toward the pointer, or enter an exact scale.
+- **Adjust the image.** Rotate in either direction, set opacity from 10% to 100%, or reset size, rotation, and opacity. Use <kbd>⌘</kbd>+scroll to adjust opacity.
+- **Work through a pin.** Piercing mode sends mouse input to the app underneath while leaving the pin's toolbar usable.
+- **Choose its Desktop scope.** Pins normally appear in the same position on every virtual Desktop and over full-screen apps. Stubborn mode keeps a pin on its current Desktop instead.
+- **Hide without losing your place.** Collapse a pin into a movable indicator. Hover to preview it and click to restore its previous geometry and settings.
+- **Move images back out.** Copy a rotated pin to the clipboard, or drag it to another app as a PNG file.
+- **Manage pins in groups.** Close pins on this Desktop, on other Desktops, or everywhere. Hold <kbd>⌥</kbd> in the menu to leave hidden pins open, or close all hidden pins separately.
+- **Use it in English or Simplified Chinese.** Pinnest also includes Launch at Login and Sparkle update checks.
 
 ## Requirements
 
 - macOS 15.7 or later
 - Apple Silicon or Intel Mac supported by the deployment target
 
-## Install & Run
+## Install
 
-1. Download the latest ZIP from the [GitHub Releases](https://github.com/deltaiota/Pinnest/releases/latest) page.
+1. Download the latest ZIP from [GitHub Releases](https://github.com/deltaiota/Pinnest/releases/latest).
 2. Extract `Pinnest.app` and move it to `/Applications`.
-3. On first launch, right-click the app and choose **Open.** If macOS still blocks it, approve Pinnest under System Settings → Privacy & Security and open it again.
+3. For the first launch, Control-click the app and choose **Open**. If macOS still blocks it, allow Pinnest in **System Settings → Privacy & Security**, then open it again.
 
 > [!NOTE]
 >
-> Official releases are signed with a free Apple Development certificate and authenticated by Sparkle EdDSA, but they are not notarized. macOS may still require first-launch approval through Finder or Privacy & Security.
+> Releases are signed with a free Apple Development certificate and authenticated for updates with Sparkle EdDSA, but they are not notarized. macOS may therefore require the manual first-launch approval above.
 
-## Building
+## Build from source
+
+Open `Pinnest.xcodeproj` in Xcode, or use:
 
 ```sh
-# Build
 xcodebuild build -project Pinnest.xcodeproj -scheme Pinnest \
   -destination 'platform=macOS,arch=arm64' \
   -skipPackagePluginValidation
 
-# Test
 xcodebuild test -project Pinnest.xcodeproj -scheme Pinnest \
   -destination 'platform=macOS,arch=arm64' \
   -only-testing:PinnestTests \
   -skipPackagePluginValidation -quiet
 ```
 
-You can also open `Pinnest.xcodeproj` directly in Xcode.
+## Project layout
 
-## Architecture
+Pinnest uses SwiftUI for menu and view content and AppKit for its non-activating floating panels, mouse-event handling, drag sessions, window shadows, and Spaces integration.
 
-Pinnest is built with **SwiftUI** for its menu and content, plus **AppKit** for non-activating floating panels, selective mouse-event piercing, native drag sessions, promised files, window shadows, and Spaces behavior.
-
-- `Pinnest/Pins/`: per-pin state, geometry coordination, floating panels, toolbar and hint presenters
-- `Pinnest/Services/`: clipboard monitoring, image file promises, and global/local pointer monitoring
-- `Pinnest/Support/`: pure pin geometry and full-resolution image rotation
-- `Pinnest/Views/`: SwiftUI image, toolbar, hint, About, numeric controls, and AppKit drag bridges
-- `Configuration/`: generated Info.plist additions for signed Sparkle updates
-- `PinnestTests/`: geometry, clipboard, real-window behavior, toolbar, updater, and localization contracts
-- `.github/workflows/`: Apple Development-signed release packaging and Sparkle-signed appcast generation
-- `Pinnest/Icon/`: Icon Composer source and exported default, dark, clear, and tinted app-icon variants
-- `ReleaseNotes/`: optional versioned Markdown embedded into GitHub Releases and the Sparkle appcast
-- `Docs/`: localized documentation
+- `Pinnest/Pins/`: pin state, geometry, panels, toolbars, and hidden-pin behavior
+- `Pinnest/Services/`: clipboard access, pointer monitoring, and promised image files
+- `Pinnest/Support/`: geometry calculations and full-resolution image rotation
+- `Pinnest/Views/`: SwiftUI views and AppKit interaction bridges
+- `PinWithPinnest/`: the macOS Share extension
+- `Configuration/`: app metadata, sandbox settings, and Sparkle configuration
+- `PinnestTests/`: geometry, clipboard, window, toolbar, updater, and localization tests
+- `.github/workflows/`: signed release packaging and Sparkle appcast generation
+- `ReleaseNotes/`: notes embedded in GitHub Releases and the Sparkle appcast
