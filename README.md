@@ -26,7 +26,7 @@ Pinnest is a native macOS menu bar app that keeps images floating above other wi
 
 Create pins from the clipboard, image files, Finder's **Open With** menu, the macOS Share menu, or by dropping images onto the menu bar icon. Each pin has its own position, size, rotation, opacity, and Desktop behavior.
 
-## What it can do
+## What It Can Do
 
 - **Stay out of the way.** Pinnest has no Dock window. A pin's controls appear when you hover over it and hide when you move away.
 - **Place and resize precisely.** New pins open on the active display. Large images are scaled to its usable area; smaller images open at native size. Scroll over a pin to zoom toward the pointer, or enter an exact scale.
@@ -53,7 +53,7 @@ Create pins from the clipboard, image files, Finder's **Open With** menu, the ma
 >
 > Releases are signed with a free Apple Development certificate and authenticated for updates with Sparkle EdDSA, but they are not notarized. macOS may therefore require the manual first-launch approval above.
 
-## Build from source
+## Build from Source
 
 Open `Pinnest.xcodeproj` in Xcode, or use:
 
@@ -68,7 +68,7 @@ xcodebuild test -project Pinnest.xcodeproj -scheme Pinnest \
   -skipPackagePluginValidation -quiet
 ```
 
-## Project layout
+## Project Layout
 
 Pinnest uses SwiftUI for menu and view content and AppKit for its non-activating floating panels, mouse-event handling, drag sessions, window shadows, and Spaces integration.
 
