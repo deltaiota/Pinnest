@@ -6,12 +6,13 @@
 import AppKit
 
 extension PinController {
-    /// Collapses the image panel while retaining its float-exact expanded geometry.
-    /// Both frames share their top-centre point, matching a native minimise transform.
+    /// Keep the expanded frame for restore even when its top centre is off screen.
     func hide() {
         guard !state.isHidden, !isTransforming else { return }
         isTransforming = true
-        if isEditingNumber { endEditingNumber() }
+        if isEditingNumber {
+            endEditingNumber()
+        }
         chrome?.cancelScheduledHide()
         setToolbar(visible: false)
         setHint(nil)
@@ -40,8 +41,7 @@ extension PinController {
         }
     }
 
-    /// Expands about the same anchor. Piercing resumes only after the transform so
-    /// the restoring surface remains reachable without activating Pinnest.
+    /// Piercing resumes only after the transform so the restoring surface remains reachable.
     func restore() {
         guard state.isHidden, !isTransforming else { return }
         isTransforming = true
@@ -68,6 +68,13 @@ extension PinController {
     }
 
     func hiddenFrame(for expandedFrame: CGRect) -> CGRect {
-        PinGeometry.frame(size: Self.hiddenIndicatorSize, anchoredAt: .topCentre, in: expandedFrame)
+        let indicator = PinGeometry.frame(
+            size: Self.hiddenIndicatorSize,
+            anchoredAt: .topCentre,
+            in: expandedFrame
+        )
+        // AppKit selects the display containing the largest portion of the panel,
+        // even when an oversized image's centre is outside that display.
+        return PinGeometry.constrain(indicator, to: panel.screen?.visibleFrame ?? screenFrame)
     }
 }

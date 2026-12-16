@@ -40,23 +40,20 @@ extension PinController {
     }
 
     func move(by delta: CGSize) {
-        var frame = exactFrame
-        frame.origin.x += delta.width
-        frame.origin.y += delta.height
-
         if state.isHidden {
-            exactFrame = frame
-            var indicator = hiddenFrame(for: frame)
-            let constrained = PinGeometry.constrain(indicator, to: screenFrame)
-            exactFrame.origin.x += constrained.minX - indicator.minX
-            exactFrame.origin.y += constrained.minY - indicator.minY
-            indicator = hiddenFrame(for: exactFrame)
+            let old = panel.frame
+            let proposed = old.offsetBy(dx: delta.width, dy: delta.height)
+            let centre = CGPoint(x: proposed.midX, y: proposed.midY)
+            let screen = NSScreen.screens.first { $0.frame.contains(centre) } ?? panel.screen
+            let indicator = PinGeometry.constrain(proposed, to: screen?.visibleFrame ?? screenFrame)
+            exactFrame = exactFrame.offsetBy(dx: indicator.minX - old.minX, dy: indicator.minY - old.minY)
 
             isApplyingGeometry = true
             panel.setFrameOrigin(indicator.origin)
             isApplyingGeometry = false
         } else {
-            exactFrame = PinGeometry.constrain(frame, to: screenFrame)
+            let proposed = exactFrame.offsetBy(dx: delta.width, dy: delta.height)
+            exactFrame = PinGeometry.constrain(proposed, to: screenFrame)
             isApplyingGeometry = true
             panel.setFrameOrigin(exactFrame.origin)
             isApplyingGeometry = false
@@ -65,7 +62,9 @@ extension PinController {
     }
 
     func close() {
-        if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
+        if let moveObserver {
+            NotificationCenter.default.removeObserver(moveObserver)
+        }
         shadowRefreshWork?.cancel()
         chrome?.close()
         chrome = nil

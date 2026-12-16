@@ -66,6 +66,29 @@ extension PinWindowSuite {
             #expect(panel.ignoresMouseEvents)
         }
 
+        @Test func collapsingAnOffscreenAnchorKeepsIndicatorVisibleAndPreservesRestorePosition() async throws {
+            let manager = PinManager(hoverMonitoring: false)
+            defer { manager.closeAll() }
+            manager.pin(PinTest.image(width: 400, height: 300))
+            let controller = manager.pins[0]
+            let panel = controller.panel
+            let visible = try #require(panel.screen).visibleFrame
+            controller.move(by: CGSize(width: 0, height: visible.maxY - panel.frame.midY))
+            let expanded = panel.frame
+            #expect(expanded.maxY > visible.maxY)
+            controller.hide()
+            let collapsed = try await PinTest.wait { controller.state.isHiddenIndicatorVisible }
+            #expect(collapsed)
+            #expect(visible.contains(panel.frame))
+            let indicator = panel.frame
+            controller.move(by: CGSize(width: 0, height: -12))
+            #expect(panel.frame == indicator.offsetBy(dx: 0, dy: -12))
+            controller.restore()
+            let restored = try await PinTest.wait { !controller.isHidden }
+            #expect(restored)
+            #expect(panel.frame == expanded.offsetBy(dx: 0, dy: -12))
+        }
+
         @Test func scopedCloseCountsAllSpacesPinsAsCurrentAndCanPreserveHiddenPins() throws {
             let manager = PinManager(hoverMonitoring: false)
             defer { manager.closeAll() }
