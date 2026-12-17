@@ -177,15 +177,19 @@ extension PinWindowSuite {
             let pin = manager.pins[0]
             pin.setToolbar(visible: true)
             let hint = try #require(pin.panel.childWindows?.first { $0 is HintPanel })
-            var editorSize: CGSize?
+            var scaleWidths: (input: CGFloat, capsule: CGFloat)?
             for metric in [PinMetric.scale, .opacity] {
                 pin.beginEditingNumber(metric)
                 let focused = try await PinTest.wait { hint.firstResponder is NSTextView }
                 try #require(focused)
                 let field = try #require(hint.firstResponder as? NSTextView)
                 try await PinTest.settle(0.25)
-                if let editorSize { #expect(hint.frame.size == editorSize) }
-                editorSize = hint.frame.size
+                if let scaleWidths {
+                    #expect(field.visibleRect.width == scaleWidths.input)
+                    #expect(hint.frame.width > scaleWidths.capsule)
+                } else {
+                    scaleWidths = (field.visibleRect.width, hint.frame.width)
+                }
                 let maximum = metric == .scale ? "1000" : "100"
                 field.selectAll(nil)
                 field.insertText(maximum, replacementRange: field.selectedRange())

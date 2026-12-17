@@ -99,7 +99,7 @@ struct ToolbarNumberField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(String(localized: metric.title)).bold().frame(width: 46)
+            Text(String(localized: metric.title)).bold()
             HStack(spacing: 2) {
                 TextField("", text: $text)
                     .accessibilityLabel(Text(metric.title))
