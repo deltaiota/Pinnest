@@ -82,7 +82,7 @@ final class ToolbarPresenter {
             )
             let container = ToolbarGlassRoomView(frame: CGRect(origin: .zero, size: panelSize))
             let glass = NSGlassEffectView(frame: glassFrame)
-            glass.style = .clear
+            glass.style = .regular
             glass.cornerRadius = toolbarSize.height / 2
             if #available(macOS 27.0, *) { glass.effectIsInteractive = true }
             glass.contentView = hosting
@@ -268,34 +268,12 @@ private final class ToolbarGlassRoomView: NSView {
     }
 }
 
-/// Clear glass needs contrast: these controls can sit over any other app.
 private struct ToolbarFinish: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.colorSchemeContrast) private var contrast
-
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *), !opaque, contrast == .standard {
-            let base: Color = scheme == .dark ? .black : .white
+        if #available(macOS 26.0, *) {
             content
-                .background(
-                    LinearGradient(
-                        colors: [base.opacity(0.62), base.opacity(0.38), base.opacity(0.46)],
-                        startPoint: .top, endPoint: .bottom
-                    ), in: Capsule()
-                )
-                .overlay {
-                    Capsule().strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.9), .white.opacity(0.08), .white.opacity(0.65)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.8
-                    ).allowsHitTesting(false)
-                }
         } else {
-            content.pinGlass(in: Capsule())
+            content.background(.regularMaterial, in: Capsule())
         }
     }
 }
