@@ -50,7 +50,7 @@ struct PinImageView: View {
         case let .quarterTurn(clockwise, quarterTurns):
             PinSurface(state: state, quarterTurns: quarterTurns)
                 .frame(width: turn.layout.target.width, height: turn.layout.target.height)
-                .rotationEffect(.degrees((clockwise ? -90 : 90) * (1 - progress)))
+                .rotationEffect(.degrees((clockwise ? -90 : 90) * (1 - Double(progress))))
                 .position(turn.position(at: progress))
 
         case let .mirror(axis):
@@ -81,7 +81,7 @@ private struct FlipProjection: ViewModifier {
         content
             .compositingGroup()
             .rotation3DEffect(
-                .degrees(180 * (1 - progress)),
+                .degrees(180 * (1 - Double(progress))),
                 axis: axis == .horizontal ? (0, 1, 0) : (1, 0, 0),
                 perspective: 0.38
             )
