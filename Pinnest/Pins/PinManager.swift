@@ -21,6 +21,10 @@ final class PinManager {
 
     private(set) var pins: [PinController] = []
     private var hoverMonitor: HoverMonitor?
+    @ObservationIgnored private lazy var hoverCoordinator = PinHoverCoordinator { [weak self] in
+        self?.pins ?? []
+    }
+
     private var cascadeStep = 0
 
     /// Off only in tests: the monitor reports the *physical* pointer, so a test that
@@ -30,6 +34,34 @@ final class PinManager {
 
     init(hoverMonitoring: Bool = true) {
         self.hoverMonitoring = hoverMonitoring
+    }
+
+    weak var editingPin: PinController? {
+        didSet {
+            if editingPin != nil {
+                for pin in pins { suspendHover(for: pin) }
+            } else {
+                resumeHover()
+            }
+        }
+    }
+
+    /// Drives the same global hover state machine used by the event monitor. Tests use
+    /// this entry point so dwell and exclusivity are exercised without the real pointer.
+    func updateHover(at point: CGPoint, dragging: Bool = false) {
+        guard editingPin == nil else { return }
+        hoverCoordinator.update(at: point, dragging: dragging)
+    }
+
+    /// Immediately drops hover owned by a pin before a scroll, drag, hide, or close.
+    func suspendHover(for pin: PinController) {
+        hoverCoordinator.suspend(for: pin)
+    }
+
+    /// Re-evaluates the stationary pointer after an interaction has released its lock.
+    func resumeHover() {
+        guard hoverMonitoring else { return }
+        updateHover(at: NSEvent.mouseLocation, dragging: NSEvent.pressedMouseButtons != 0)
     }
 
     var isEmpty: Bool {
@@ -116,6 +148,7 @@ final class PinManager {
     }
 
     func remove(_ controller: PinController) {
+        suspendHover(for: controller)
         pins.removeAll { $0 == controller }
         if pins.isEmpty {
             hoverMonitor = nil
@@ -163,11 +196,8 @@ final class PinManager {
 
     private func startHoverMonitorIfNeeded() {
         guard hoverMonitoring, hoverMonitor == nil else { return }
-        hoverMonitor = HoverMonitor { [weak self] location in
-            guard let self else { return }
-            for pin in pins {
-                pin.updateHover(at: location)
-            }
+        hoverMonitor = HoverMonitor { [weak self] location, dragging in
+            self?.updateHover(at: location, dragging: dragging)
         }
     }
 }

@@ -13,7 +13,8 @@ extension PinController {
         if isEditingNumber {
             endEditingNumber()
         }
-        chrome?.cancelScheduledHide()
+        cancelFeedback()
+        manager?.suspendHover(for: self)
         setToolbar(visible: false)
         setHint(nil)
 
@@ -63,6 +64,7 @@ extension PinController {
                 self.panel.ignoresMouseEvents = self.state.isPiercing
                 self.updateShadow()
                 self.layoutToolbar()
+                self.manager?.resumeHover()
             }
         }
     }

@@ -12,15 +12,21 @@ import SwiftUI
 @MainActor
 @Observable
 final class PinState {
-    let image: NSImage
-    let baseSize: CGSize
-    let scaleRange: ClosedRange<CGFloat>
+    private(set) var image: NSImage
+    private(set) var baseSize: CGSize
+    private(set) var scaleRange: ClosedRange<CGFloat>
+    private(set) var hasCrop = false
 
     private(set) var scale: CGFloat
     private(set) var opacity: CGFloat = 1
     private(set) var quarterTurns = 0
+    private(set) var reflection = ImageReflection()
     private(set) var isPiercing = false
     private(set) var isStubborn = false
+    private(set) var isFramed = false
+    var turn: FramedTurn?
+
+    var frameInset: CGFloat { isFramed ? 10 : 0 }
     private(set) var isHidden = false
     private(set) var isHiddenIndicatorVisible = false
     private(set) var isToolbarVisible = false
@@ -28,7 +34,8 @@ final class PinState {
 
     init(image: NSImage, backingScale: CGFloat, availableSize: CGSize) {
         self.image = image
-        baseSize = PinGeometry.baseSize(pixelSize: Self.pixelSize(of: image), backingScale: backingScale)
+        let baseSize = PinGeometry.baseSize(pixelSize: Self.pixelSize(of: image), backingScale: backingScale)
+        self.baseSize = baseSize
         let fit = PinGeometry.openingScale(base: baseSize, available: availableSize)
         scale = fit
         // A panorama may open below 10%. Its first scroll must not snap it back to 10%.
@@ -36,7 +43,12 @@ final class PinState {
     }
 
     var displaySize: CGSize {
-        PinGeometry.displaySize(base: baseSize, scale: scale, quarterTurns: quarterTurns)
+        panelSize(scale: scale, quarterTurns: quarterTurns)
+    }
+
+    func panelSize(scale: CGFloat, quarterTurns: Int) -> CGSize {
+        let size = PinGeometry.displaySize(base: baseSize, scale: scale, quarterTurns: quarterTurns)
+        return CGSize(width: size.width + 2 * frameInset, height: size.height + 2 * frameInset)
     }
 
     var rotation: Angle {
@@ -59,6 +71,23 @@ final class PinState {
 /// The setters `PinController` funnels every mutation through. Views read this state
 /// but never write it, so window geometry and rendered state cannot drift apart.
 extension PinState {
+    /// The edited bitmap is already oriented. Its native size still comes from
+    /// pixels, not from the on-screen dimensions of the selection.
+    func applyCrop(_ result: NSImage, selection: CGRect, backingScale: CGFloat) {
+        image = result
+        hasCrop = true
+        quarterTurns = 0
+        reflection = ImageReflection()
+        baseSize = PinGeometry.baseSize(pixelSize: Self.pixelSize(of: result), backingScale: backingScale)
+        let ratio = min(selection.width / baseSize.width, selection.height / baseSize.height)
+        scale = min(ratio, PinGeometry.scaleRange.upperBound)
+        scaleRange = min(scale, PinGeometry.scaleRange.lowerBound) ... PinGeometry.scaleRange.upperBound
+    }
+
+    func apply(isFramed: Bool) {
+        self.isFramed = isFramed
+    }
+
     func apply(scale: CGFloat) {
         self.scale = scale
     }
@@ -69,6 +98,10 @@ extension PinState {
 
     func apply(opacity: CGFloat) {
         self.opacity = opacity
+    }
+
+    func mirror(_ axis: MirrorAxis) {
+        reflection.flip(axis, quarterTurns: quarterTurns)
     }
 
     func apply(quarterTurns: Int) {

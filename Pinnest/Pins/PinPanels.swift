@@ -7,7 +7,7 @@ import AppKit
 
 /// The image window. It never takes key status, in either mode: a reference image
 /// that steals your text cursor is worse than useless.
-final class PinPanel: NSPanel {
+class PinPanel: NSPanel {
     override var canBecomeKey: Bool {
         false
     }
@@ -25,15 +25,19 @@ final class PinPanel: NSPanel {
     }
 }
 
-/// The toolbar window. Key status is opt-in and momentary — clicking a button must not
-/// disturb the app underneath, so the panel only becomes focusable while a number is
-/// actually being typed.
-final class ToolbarPanel: NSPanel {
-    var acceptsKey = false
+/// Only an expanded number field may take focus. A normal hint is click-through.
+final class HintPanel: PinPanel {
+    var onResign: (() -> Void)?
+    override var canBecomeKey: Bool { !ignoresMouseEvents }
 
-    override var canBecomeKey: Bool {
-        acceptsKey
+    override func resignKey() {
+        super.resignKey()
+        onResign?()
     }
+}
+
+final class ToolbarPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
 
     override var canBecomeMain: Bool {
         false

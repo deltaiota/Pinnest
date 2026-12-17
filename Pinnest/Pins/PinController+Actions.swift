@@ -10,15 +10,15 @@ extension PinController {
         let piercing = !state.isPiercing
         state.apply(isPiercing: piercing)
         panel.ignoresMouseEvents = state.isHidden ? false : piercing
-        // The hint text depends on this, and the pointer is still sitting on the
-        // button, so refresh it in place rather than waiting for a re-hover.
-        layoutHint()
+        chrome?.updateOptions(state)
+        layoutToolbar()
     }
 
     func toggleStubborn() {
         let stubborn = !state.isStubborn
         let shared = !stubborn
         state.apply(isStubborn: stubborn)
+        chrome?.updateOptions(state)
 
         // `collectionBehavior` alone does not migrate an already ordered all-Spaces
         // window. Re-order the image first so managed mode binds it to the active
@@ -28,11 +28,10 @@ extension PinController {
         panel.orderFrontRegardless()
         chrome?.rehome(attachedTo: panel, shared: shared)
         layoutToolbar()
-        layoutHint()
     }
 
     func renderedImage() -> NSImage {
-        ImageRotation.rotated(state.image, quarterTurns: state.quarterTurns)
+        ImageRotation.rotated(state.image, quarterTurns: state.quarterTurns, reflection: state.reflection)
     }
 
     func copyImage() {
@@ -40,6 +39,7 @@ extension PinController {
     }
 
     func move(by delta: CGSize) {
+        guard !isTransforming else { return }
         if state.isHidden {
             let old = panel.frame
             let proposed = old.offsetBy(dx: delta.width, dy: delta.height)
@@ -62,6 +62,16 @@ extension PinController {
     }
 
     func close() {
+        hintWork?.cancel()
+        if isCropping {
+            isCropping = false
+            cropEditor?.cancel()
+            manager?.editingPin = nil
+        }
+        cropEditor = nil
+        state.turn = nil
+        cancelFeedback()
+        manager?.suspendHover(for: self)
         if let moveObserver {
             NotificationCenter.default.removeObserver(moveObserver)
         }
@@ -69,6 +79,9 @@ extension PinController {
         chrome?.close()
         chrome = nil
         panel.orderOut(nil)
+        // Hosted views retain the controller through deferred SwiftUI updates.
+        // Detach them here rather than letting a late render access a dead owner.
+        panel.contentView = nil
         panel.close()
         manager?.remove(self)
     }

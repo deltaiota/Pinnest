@@ -12,10 +12,10 @@ import SwiftUI
 @MainActor
 final class PinController {
     let state: PinState
-    /// Long enough to read as motion, short enough not to feel like waiting.
-    private static let resetDuration: TimeInterval = 0.22
     static let hiddenIndicatorSize = CGSize(width: 44, height: 44)
-    static let transformDuration: TimeInterval = 0.22
+    static var transformDuration: TimeInterval {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.22
+    }
 
     let panel = PinPanel(
         contentRect: .zero,
@@ -30,6 +30,24 @@ final class PinController {
     var isEditingNumber = false
     var moveObserver: (any NSObjectProtocol)?
     var isTransforming = false
+    private(set) var isAdjustingNumber = false
+    var isShowingOptions = false
+    var holdsToolbar: Bool { isEditingNumber || isAdjustingNumber || isShowingOptions }
+
+    struct PendingTurn {
+        let layout: PinTurn
+        let clockwise: Bool
+        let quarterTurns: Int
+    }
+
+    var isDraggingImage = false
+    var cropEditor: CropEditor?
+    var isCropping = false
+    var feedbackTimer: Timer?
+    var pendingTurns: [PendingTurn] = []
+    var isManipulating: Bool { isDraggingImage || feedbackTimer != nil }
+    var hintWork: DispatchWorkItem?
+    private var hintsReady = false
 
     /// The authoritative geometry, in exact coordinates.
     ///
@@ -63,7 +81,7 @@ final class PinController {
         panel.orderFrontRegardless()
         chrome = ToolbarPresenter(
             attachedTo: panel,
-            content: PinToolbarView(state: state, controller: self)
+            content: PinToolbarView(controller: self)
         )
         layoutToolbar()
 
@@ -85,6 +103,7 @@ final class PinController {
 
     private func configurePanel(centredOn centre: CGPoint, in availableFrame: CGRect) {
         panel.configureAsPinSurface()
+        panel.acceptsMouseMovedEvents = true
         panel.hasShadow = true
         panel.isMovable = false
         exactFrame = PinGeometry.openingFrame(centeredOn: centre, size: state.displaySize, in: availableFrame)
@@ -104,6 +123,7 @@ final class PinController {
     // MARK: Interaction
 
     func handleScroll(_ event: NSEvent) {
+        guard !isTransforming, !state.isHidden, !isDraggingImage else { return }
         let precise = event.hasPreciseScrollingDeltas
         let raw = precise ? event.scrollingDeltaY : event.deltaY
         let delta = PinGeometry.physicalScrollDelta(
@@ -114,6 +134,7 @@ final class PinController {
 
         if event.modifierFlags.contains(.command) {
             setOpacity(state.opacity + PinGeometry.opacityDelta(scrollDelta: delta, precise: precise))
+            showFeedback(.opacity)
         } else {
             // Zooming stays under the pointer, so you can scroll your way into a
             // detail instead of chasing the image as it grows past the cursor.
@@ -121,10 +142,12 @@ final class PinController {
                 state.scale * PinGeometry.zoomFactor(scrollDelta: delta, precise: precise),
                 anchor: .screenPoint(NSEvent.mouseLocation)
             )
+            showFeedback(.scale)
         }
     }
 
     func setScale(_ scale: CGFloat, anchor: PinGeometry.Anchor = .topCentre) {
+        guard !isTransforming else { return }
         let scale = PinGeometry.clamp(scale, to: state.scaleRange)
         guard scale != state.scale else { return }
         state.apply(scale: scale)
@@ -136,167 +159,238 @@ final class PinController {
         updateShadow()
     }
 
-    func rotate(clockwise: Bool = true) {
-        let turn = clockwise ? 1 : -1
-        state.apply(quarterTurns: ((state.quarterTurns + turn) % 4 + 4) % 4)
-        applyGeometry(anchor: .topCentre)
+    func mirror(_ axis: MirrorAxis) {
+        guard !isTransforming, !isHidden, !isCropping, !isDraggingImage else { return }
+        state.mirror(axis)
+        guard Self.transformDuration > 0, let chrome else {
+            updateShadow()
+            return
+        }
+        let turn = FramedTurn(mirror: axis, frame: exactFrame, toolbar: chrome.frame)
+        isTransforming = true
+        state.turn = turn
+        finishTurn(turn)
     }
 
-    /// Eases back to a 1:1, unrotated, fully opaque image while keeping the toolbar's
-    /// top-centre anchor fixed.
+    func rotate(clockwise: Bool = true) {
+        requestTurn(clockwise: clockwise, whileDragging: false)
+    }
+
+    func rotateDuringDrag(clockwise: Bool) {
+        requestTurn(clockwise: clockwise, whileDragging: true)
+    }
+
+    private func requestTurn(clockwise: Bool, whileDragging: Bool) {
+        if isTransforming {
+            guard whileDragging, state.turn != nil else { return }
+            let delta = clockwise ? 1 : -1
+            let quarterTurns = ((state.quarterTurns + delta) % 4 + 4) % 4
+            if let pending = pendingTurns.last, pending.clockwise != clockwise {
+                pendingTurns.removeLast()
+                state.apply(quarterTurns: quarterTurns)
+                exactFrame = pending.layout.original
+            } else {
+                let layout = rotationLayout
+                state.apply(quarterTurns: quarterTurns)
+                exactFrame = layout.target
+                pendingTurns.append(PendingTurn(
+                    layout: layout,
+                    clockwise: clockwise,
+                    quarterTurns: quarterTurns
+                ))
+            }
+            return
+        }
+        beginTurn(clockwise: clockwise)
+    }
+
+    func beginTurn(clockwise: Bool) {
+        let layout = rotationLayout
+        let delta = clockwise ? 1 : -1
+        let quarterTurns = ((state.quarterTurns + delta) % 4 + 4) % 4
+        state.apply(quarterTurns: quarterTurns)
+        if !state.isHidden, Self.transformDuration > 0 {
+            animateTurn(layout, clockwise: clockwise, quarterTurns: quarterTurns)
+        } else {
+            commitGeometry(layout.target, toolbar: layout.toolbar)
+        }
+    }
+
+    /// Eases back to a 1:1, unrotated, fully opaque image while keeping the
+    /// toolbar-side edge fixed. The image is resized in its own coordinate space on
+    /// a turn canvas, so changing both orientation and scale never stretches it.
     func reset() {
-        let size = PinGeometry.displaySize(base: state.baseSize, scale: 1, quarterTurns: 0)
-        let target = PinGeometry.constrain(
-            PinGeometry.frame(size: size, anchoredAt: .topCentre, in: exactFrame),
-            to: screenFrame
+        guard !isTransforming else { return }
+        let sourceScale = state.scale
+        let sourceQuarterTurns = state.quarterTurns
+        let sourceOpacity = state.opacity
+        guard sourceScale != 1 || sourceQuarterTurns != 0 || sourceOpacity != 1 else { return }
+        let targetSize = state.panelSize(scale: 1, quarterTurns: 0)
+        let layout = PinTurn(
+            pin: exactFrame,
+            targetSize: targetSize,
+            toolbar: chrome?.frame ?? .zero,
+            screen: screenFrame
         )
-        if state.isHidden {
-            exactFrame = target
+
+        if state.isHidden || Self.transformDuration == 0 {
+            exactFrame = layout.target
             state.apply(scale: 1)
             state.apply(quarterTurns: 0)
             state.apply(opacity: 1)
             isApplyingGeometry = true
-            panel.setFrame(hiddenFrame(for: target), display: true)
+            panel.setFrame(state.isHidden ? hiddenFrame(for: layout.target) : layout.target, display: true)
             isApplyingGeometry = false
             updateShadow()
             layoutToolbar()
             return
         }
-        exactFrame = target
 
-        // Size is animated by the window; rotation and fade animate in SwiftUI against
-        // those live bounds.
-        state.apply(scale: 1)
-        withAnimation(.easeOut(duration: Self.resetDuration)) {
-            state.apply(quarterTurns: 0)
-            state.apply(opacity: 1)
-        }
-
+        let turn = FramedTurn(
+            reset: layout,
+            sourceQuarterTurns: sourceQuarterTurns,
+            sourceOpacity: sourceOpacity,
+            sourceUnrotatedSize: state.panelSize(scale: sourceScale, quarterTurns: 0),
+            displays: NSScreen.screens
+        )
+        exactFrame = layout.target
+        isTransforming = true
         isApplyingGeometry = true
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.resetDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().setFrame(target, display: true)
-            chrome?.layout(pin: target, screen: screenFrame, animated: true)
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.isApplyingGeometry = false
-                // Held back until the fade finishes, or the shadow would snap in over
-                // a still-translucent image.
-                self.updateShadow()
-                self.layoutToolbar()
-            }
-        }
+        state.apply(scale: 1)
+        state.apply(quarterTurns: 0)
+        state.apply(opacity: 1)
+        state.turn = turn
+        panel.setFrame(turn.canvas, display: true)
+        chrome?.hold(at: layout.toolbar)
+        finishTurn(turn)
     }
 
     // MARK: Number editing
 
-    /// Focus is granted only for as long as a number is being typed, then handed
-    /// straight back, so the app the user is working in keeps its cursor.
-    func beginEditingNumber() {
+    func beginAdjustingNumber(_ metric: PinMetric) {
+        setHint(.metric(metric))
+        isAdjustingNumber = true
+    }
+
+    func endAdjustingNumber(hovering: Bool) {
+        isAdjustingNumber = false
+        if !hovering { setHint(nil) }
+        manager?.resumeHover()
+    }
+
+    func beginEditingNumber(_ metric: PinMetric) {
+        guard !isEditingNumber, !isAdjustingNumber, state.isToolbarVisible else { return }
+        hintWork?.cancel()
+        hintWork = nil
+        state.apply(hoveredHint: nil)
         isEditingNumber = true
-        chrome?.cancelScheduledHide()
-        chrome?.setAcceptsKey(true)
+        chrome?.edit(metric, controller: self)
     }
 
     func endEditingNumber() {
+        guard isEditingNumber else { return }
         isEditingNumber = false
-        chrome?.setAcceptsKey(false)
-        if NSApp.isActive {
-            NSApp.deactivate()
-        }
+        chrome?.endEditing()
+        manager?.resumeHover()
     }
 
     // MARK: Hover
-
-    /// The union of both windows also covers the gap between them, so travelling from
-    /// the image to the toolbar never crosses dead space.
-    private var hoverRegion: CGRect {
-        guard let chrome else { return exactFrame }
-        return exactFrame.union(chrome.frame).insetBy(dx: -6, dy: -6)
-    }
-
-    func updateHover(at point: CGPoint) {
-        guard !state.isHidden, !isTransforming else {
-            chrome?.cancelScheduledHide()
-            setToolbar(visible: false)
-            return
-        }
-        if hoverRegion.contains(point) {
-            chrome?.cancelScheduledHide()
-            setToolbar(visible: true)
-        } else if state.isToolbarVisible, !isEditingNumber {
-            chrome?.scheduleHide(after: 0.35) { [weak self] in
-                MainActor.assumeIsolated { self?.setToolbar(visible: false) }
-            }
-        }
-    }
 
     func setToolbar(visible: Bool) {
         guard state.isToolbarVisible != visible else { return }
         state.apply(isToolbarVisible: visible)
         if !visible {
-            setHint(nil)
+            if isEditingNumber { endEditingNumber() }
+            leaveToolbar()
         }
         chrome?.setVisible(visible)
     }
 
     // MARK: Hints
 
-    /// Tracks which control the pointer is over. Content is derived at layout time
-    /// from current state, so toggles rewrite the hint under the pointer immediately.
-    func setHint(_ hint: ToolbarHint?) {
-        guard state.hoveredHint != hint else { return }
-        state.apply(hoveredHint: hint)
-        layoutHint()
+    func leaveToolbar() {
+        hintsReady = false
+        if state.hoveredHint != nil { setHint(nil) }
     }
 
-    func layoutHint() {
-        guard let hint = state.hoveredHint, state.isToolbarVisible else {
+    func setHint(_ hint: ToolbarHint?) {
+        guard !holdsToolbar else { return }
+        let hint = state.isToolbarVisible ? hint : nil
+        guard state.hoveredHint != hint else { return }
+        hintWork?.cancel()
+        hintWork = nil
+        state.apply(hoveredHint: hint)
+        guard hint != nil else {
             chrome?.hideHint()
             return
         }
-        chrome?.showHint(
-            hint,
-            isPiercing: state.isPiercing,
-            isStubborn: state.isStubborn,
-            on: screenFrame
-        )
+        if case .metric = hint { hintsReady = true }
+        if hintsReady {
+            layoutHint()
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.hintsReady = true
+                self.hintWork = nil
+                self.layoutHint()
+            }
+        }
+        hintWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+    }
+
+    func layoutHint() {
+        guard hintsReady, let hint = state.hoveredHint, state.isToolbarVisible else { return }
+        chrome?.showHint(hint, state: state, on: screenFrame)
     }
 
     // MARK: Geometry
 
     var screenFrame: CGRect {
         let centre = CGPoint(x: exactFrame.midX, y: exactFrame.midY)
-        let screen = NSScreen.screens.first { $0.frame.contains(centre) } ?? NSScreen.main
+        let screen = panel.screen ?? NSScreen.screens.first { $0.frame.contains(centre) } ?? NSScreen.main
         return screen?.visibleFrame ?? .zero
     }
 
     private func applyGeometry(anchor: PinGeometry.Anchor) {
-        var frame = PinGeometry.frame(size: state.displaySize, anchoredAt: anchor, in: exactFrame)
-        if case .screenPoint = anchor {
-            // Deliberately unclamped. The cursor is inside the frame by construction,
-            // so the pin always stays reachable, and shoving it back on screen every
-            // step is what would break the anchor and make the image crawl away.
+        if case let .screenPoint(pointer) = anchor {
+            // Glass padding is constant in points, not a part of the scaled bitmap.
+            let inset = state.frameInset
+            let image = exactFrame.insetBy(dx: inset, dy: inset)
+            let size = PinGeometry.displaySize(
+                base: state.baseSize,
+                scale: state.scale,
+                quarterTurns: state.quarterTurns
+            )
+            let scaled = PinGeometry.frame(size: size, anchoredAt: .screenPoint(pointer), in: image)
+            commitGeometry(scaled.insetBy(dx: -inset, dy: -inset))
         } else {
-            frame = PinGeometry.constrain(frame, to: screenFrame)
+            let frame = PinGeometry.frame(size: state.displaySize, anchoredAt: anchor, in: exactFrame)
+            commitGeometry(PinGeometry.constrain(frame, to: screenFrame))
         }
+    }
+
+    func commitGeometry(_ frame: CGRect, toolbar: CGRect? = nil) {
         exactFrame = frame
 
         isApplyingGeometry = true
         panel.setFrame(state.isHidden ? hiddenFrame(for: frame) : frame, display: true)
         isApplyingGeometry = false
         scheduleShadowRefresh()
-        layoutToolbar()
+        if let toolbar {
+            chrome?.hold(at: toolbar)
+        } else {
+            layoutToolbar()
+        }
     }
 
     /// A window shadow is derived from the alpha of what the window drew, so a
     /// translucent pin gets a soft box of shadow behind the whole image — exactly the
-    /// haze the user is trying to see through. Expanded shadows are opaque-only;
-    /// the compact material indicator always keeps its native window shadow.
+    /// haze the user is trying to see through. Framed previews have an opaque backing.
     func updateShadow() {
-        let wantsShadow = state.isHidden || state.opacity >= 1
+        let wantsShadow = state.isHidden || state.isFramed || state.opacity >= 1
         if panel.hasShadow != wantsShadow {
             panel.hasShadow = wantsShadow
         }

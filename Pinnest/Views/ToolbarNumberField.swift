@@ -1,96 +1,146 @@
-//
-//  ToolbarNumberField.swift
-//  Pinnest
-//
-
+import AppKit
 import SFSafeSymbols
 import SwiftUI
 
-/// Shows a percentage next to the icon for what it controls. Dragging adjusts it
-/// without ever taking focus; clicking opens a field for an exact number, which is the
-/// only moment Pinnest needs the keyboard.
-struct ToolbarNumberField: View {
-    let symbol: SFSymbol
-    let hint: ToolbarHint
-    let value: CGFloat
-    let range: ClosedRange<CGFloat>
-    unowned let controller: PinController
-    let onChange: (CGFloat) -> Void
+enum PinMetric {
+    case scale, opacity
 
-    @State private var isEditing = false
-    @State private var text = ""
+    var symbol: SFSymbol { self == .scale ? .arrowUpLeftAndArrowDownRight : .circleLefthalfFilled }
+    var title: LocalizedStringResource { self == .scale ? "Scale" : "Opacity" }
+    var digitLimit: Int { self == .scale ? 4 : 3 }
+
+    func accepts(_ input: String) -> Bool {
+        input.count <= digitLimit && input.utf8.allSatisfy { (48 ... 57).contains($0) }
+    }
+
+    @MainActor func value(in state: PinState) -> CGFloat {
+        self == .scale ? state.scale : state.opacity
+    }
+
+    @MainActor func percent(in state: PinState) -> String {
+        String(Int((value(in: state) * 100).rounded()))
+    }
+
+    @MainActor func apply(_ value: CGFloat, to pin: PinController) {
+        switch self {
+        case .scale: pin.setScale(value)
+        case .opacity: pin.setOpacity(value)
+        }
+    }
+}
+
+struct ToolbarMetricButton: View {
+    let metric: PinMetric
+    unowned let controller: PinController
+    @State private var hovering = false
     @State private var dragOrigin: (value: CGFloat, screenY: CGFloat)?
-    @FocusState private var isFocused: Bool
+    @GestureState private var dragging = false
 
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemSymbol: symbol)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-
-            if isEditing {
-                TextField("", text: $text)
-                    .textFieldStyle(.plain)
-                    .multilineTextAlignment(.trailing)
-                    .focused($isFocused)
-                    .onSubmit(commit)
-                    .onExitCommand(perform: finishEditing)
-                    .onAppear {
-                        text = Self.format(value)
-                        isFocused = true
-                    }
-            } else {
-                Text(verbatim: Self.format(value) + "%")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+        Image(systemSymbol: metric.symbol)
+            .font(.system(size: 11, weight: .medium))
+            .frame(width: 24, height: 24)
+            .background(
+                hovering || dragging ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
+                in: Capsule()
+            )
+            .contentShape(Capsule())
+            .accessibilityLabel(Text(metric.title))
+            .accessibilityValue(Text(verbatim: metric.percent(in: controller.state) + "%"))
+            .accessibilityHint(Text("drag, or click to type"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { controller.beginEditingNumber(metric) }
+            .onTapGesture { controller.beginEditingNumber(metric) }
+            .gesture(dragGesture)
+            .onChange(of: dragging) { _, active in
+                if !active { finishDrag() }
             }
-        }
-        .font(.system(size: 11))
-        .padding(.horizontal, 5)
-        .frame(width: 64, height: 20)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 5))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: beginEditing)
-        .gesture(dragGesture)
-        .onHover { controller.setHint($0 ? hint : nil) }
+            .onHover { inside in
+                hovering = inside
+                controller.setHint(inside ? .metric(metric) : nil)
+            }
+            .onDisappear { finishDrag() }
     }
 
-    /// Once the toolbar flips below the image, resizing moves the control itself.
-    /// Measure subsequent motion on the screen, not in that moving control.
+    /// Scaling can move the toolbar itself. Measure the drag in screen coordinates.
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 2)
+            .updating($dragging) { _, active, _ in active = true }
             .onChanged { gesture in
                 let screenY = NSEvent.mouseLocation.y
-                let origin = dragOrigin ?? (value: value, screenY: screenY + gesture.translation.height)
-                dragOrigin = origin
-                onChange(origin.value + (screenY - origin.screenY) / 200)
+                if dragOrigin == nil {
+                    dragOrigin = (metric.value(in: controller.state), screenY + gesture.translation.height)
+                    controller.beginAdjustingNumber(metric)
+                }
+                if let origin = dragOrigin {
+                    metric.apply(origin.value + (screenY - origin.screenY) / 200, to: controller)
+                }
             }
-            .onEnded { _ in dragOrigin = nil }
     }
 
-    private func beginEditing() {
-        guard !isEditing else { return }
-        controller.beginEditingNumber()
-        isEditing = true
+    private func finishDrag() {
+        guard dragOrigin != nil else { return }
+        dragOrigin = nil
+        controller.endAdjustingNumber(hovering: hovering)
+    }
+}
+
+struct ToolbarNumberField: View {
+    let metric: PinMetric
+    let controller: PinController
+    @State private var text: String
+    @FocusState private var focused: Bool
+
+    init(metric: PinMetric, controller: PinController) {
+        self.metric = metric
+        self.controller = controller
+        _text = State(initialValue: metric.percent(in: controller.state))
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(String(localized: metric.title)).bold().frame(width: 46)
+            HStack(spacing: 2) {
+                TextField("", text: $text)
+                    .accessibilityLabel(Text(metric.title))
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: 36)
+                    .onChange(of: text) { old, new in
+                        let value = new.trimmingCharacters(in: .whitespacesAndNewlines)
+                            .trimmingCharacters(in: CharacterSet(charactersIn: "%"))
+                        text = metric.accepts(value) ? value : old
+                    }
+                    .focused($focused)
+                    .onSubmit(commit)
+                    .onExitCommand { controller.endEditingNumber() }
+                Text(verbatim: "%").foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 20)
+            .background(.quaternary, in: Capsule())
+            Button(action: commit) {
+                Image(systemSymbol: .return).frame(width: 20, height: 20)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Apply"))
+        }
+        .font(.system(size: 11))
+        .fixedSize()
+        .padding(.horizontal, 9)
+        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+        .background(.thickMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
+        .onAppear { focused = true }
     }
 
     private func commit() {
-        let cleaned = text
-            .trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(of: "%", with: "")
-        if let percent = Double(cleaned) {
-            onChange(PinGeometry.clamp(CGFloat(percent) / 100, to: range))
+        guard metric.accepts(text), let percent = Double(text) else {
+            NSSound.beep()
+            return
         }
-        finishEditing()
-    }
-
-    private func finishEditing() {
-        isEditing = false
-        isFocused = false
         controller.endEditingNumber()
-    }
-
-    private static func format(_ value: CGFloat) -> String {
-        String(Int((value * 100).rounded()))
+        metric.apply(percent / 100, to: controller)
     }
 }

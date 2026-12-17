@@ -8,71 +8,55 @@ import Foundation
 import SFSafeSymbols
 import SwiftUI
 
-/// Identifies the toolbar control the pointer is over and renders its live, rich hint.
-/// Close and the move grip are deliberately absent: their appearance already says what
-/// they do.
-enum ToolbarHint: Hashable, CaseIterable {
+enum ToolbarHint: Hashable {
     case copy
-    case rotate
+    case crop
+    case direction(DirectionTool)
     case reset
-    case scale
-    case opacity
-    case piercing
-    case stubborn
+    case metric(PinMetric)
+    case more
 
     @MainActor
-    func label(isPiercing: Bool, isStubborn: Bool) -> Text {
+    func label(percent: String = "1000") -> Text {
         switch self {
         case .copy:
             (Self.pointer + Text(verbatim: " ") + Self
                 .localized("Copy to clipboard") + Text(verbatim: " / ") +
                 Self.symbol(.handPinch) + Text(verbatim: " ") + Self.localized("Drag as image file"))
                 .bold()
-        case .rotate:
-            (Self.pointer + Text(verbatim: " ") + Self.localized("Rotate clockwise") + Text(verbatim: " / ") +
-                Self.symbol(.shift) + Text(verbatim: " ") + Self.pointer + Text(verbatim: " ") +
-                Self.localized("Rotate counterclockwise"))
+        case .crop:
+            (Self.pointer + Text(verbatim: " ") + Self.localized("Crop"))
+                .bold()
+        case let .direction(tool):
+            (Self.pointer + Text(verbatim: " ") + Self.localized(tool.label(shift: false)) +
+                Text(verbatim: " / ") + Self.symbol(.shift) + Text(verbatim: " ") +
+                Self.pointer + Text(verbatim: " ") + Self.localized(tool.label(shift: true)))
                 .bold()
         case .reset:
             (Self.pointer + Text(verbatim: " ") + Self.localized("Reset size, rotation & opacity"))
                 .bold()
-        case .scale:
-            Self.localized("Scale").bold() + Text(verbatim: " — ") + Self.localized("drag, or click to type")
-        case .opacity:
-            Self.localized("Opacity").bold() + Text(verbatim: " — ") + Self
-                .localized("drag, or click to type")
-        case .piercing:
-            Self.localized(isPiercing ? "Piercing on" : "Piercing off").bold() + Text(verbatim: " - ") +
-                Self.localized(isPiercing ? "clicks pass through" : "image takes clicks")
-        case .stubborn:
-            Self.localized(isStubborn ? "Stubborn on" : "Stubborn off").bold() + Text(verbatim: " - ") +
-                Self.localized(isStubborn
-                    ? "image visible only on this Desktop"
-                    : "image visible on every Desktop")
+        case let .metric(metric):
+            (Text(metric.title) + Text(verbatim: " \(percent)%")).bold() +
+                Text(verbatim: " — ") + Self.symbol(.arrowUpAndDown) + Text(verbatim: " ") +
+                Self.localized("drag, or click to type")
+        case .more:
+            Self.localized("More").bold()
         }
     }
 
-    func plainText(isPiercing: Bool, isStubborn: Bool) -> String {
+    var plainText: String {
         func string(_ resource: LocalizedStringResource) -> String {
             String(localized: resource)
         }
 
         switch self {
         case .copy: return "\(string("Copy to clipboard")) / \(string("Drag as image file"))"
-        case .rotate: return "\(string("Rotate clockwise")) / Shift + \(string("Rotate counterclockwise"))"
+        case .crop: return string("Crop")
+        case let .direction(tool):
+            return "\(string(tool.label(shift: false))) / Shift + \(string(tool.label(shift: true)))"
         case .reset: return string("Reset size, rotation & opacity")
-        case .scale: return "\(string("Scale")) — \(string("drag, or click to type"))"
-        case .opacity: return "\(string("Opacity")) — \(string("drag, or click to type"))"
-        case .piercing:
-            let state = string(isPiercing ? "Piercing on" : "Piercing off")
-            let detail = string(isPiercing ? "clicks pass through" : "image takes clicks")
-            return "\(state) - \(detail)"
-        case .stubborn:
-            let state = string(isStubborn ? "Stubborn on" : "Stubborn off")
-            let detail = string(isStubborn
-                ? "image visible only on this Desktop"
-                : "image visible on every Desktop")
-            return "\(state) - \(detail)"
+        case let .metric(metric): return "\(string(metric.title)) — \(string("drag, or click to type"))"
+        case .more: return string("More")
         }
     }
 

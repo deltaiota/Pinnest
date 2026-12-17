@@ -28,13 +28,19 @@ Create pins from the clipboard, image files, Finder's **Open With** menu, the ma
 
 ## What It Can Do
 
-- **Stay out of the way.** Pinnest has no Dock window. A pin's controls appear when you hover over it and hide when you move away.
-- **Place and resize precisely.** New pins open on the active display. Large images are scaled to its usable area; smaller images open at native size. Scroll over a pin to zoom toward the pointer, or enter an exact scale.
-- **Adjust the image.** Rotate in either direction, set opacity from 10% to 100%, or reset size, rotation, and opacity. Use <kbd>⌘</kbd>+scroll to adjust opacity.
-- **Work through a pin.** Piercing mode sends mouse input to the app underneath while leaving the pin's toolbar usable.
+- **Stay out of the way.** Pause over a pin to reveal its toolbar. Only one toolbar appears at a time, even when images overlap.
+- **Adjust scale and opacity.** Hover over either icon to see its value. Drag vertically to adjust it, or click to type a percentage in the hint bar. Return applies it and Esc cancels.
+- **See active options.** Open More (•••) to toggle Frame, Piercing, or Stubborn. Enabled options appear beside the dots.
+- **Place and resize precisely.** Scroll to zoom toward the pointer, enter an exact scale, or drag an edge or the inside of a corner. Hold <kbd>⌥</kbd> to resize from the center.
+- **Adjust the image.** Drag the outer rim of a corner to turn the pin in 90° steps as you drag. You can also click the rotate button (hold <kbd>⇧</kbd> to reverse). Use <kbd>⌘</kbd>+scroll to adjust opacity from 10% to 100%. Reset restores native size, rotation, and opacity.
+- **Crop without losing the original.** Choose Crop, then drag an edge to trim the selection or drag inside to reposition the image. Adjust zoom with the slider and turn the dial through as many revolutions as needed, or type a percentage and angle. Press Return to apply or Esc to cancel. Reopen Crop to recover areas outside the selection while the pin is open.
+  - Hold <kbd>⇧</kbd> while resizing to keep the current aspect ratio, <kbd>⌥</kbd> to resize from the center, or both. Hold <kbd>⇧</kbd> to move along one axis or snap the rotation handle and dial to 15° increments.
+- **Preview transparent images.** Toggle the frame for a solid backing and a rounded border. The frame rotates with the image and stays out of copies and exported files.
+- **Work through a pin.** Piercing mode sends mouse input to the app underneath. Pause near the visible top edge of the image to bring back the toolbar.
 - **Choose its Desktop scope.** Pins normally appear in the same position on every virtual Desktop and over full-screen apps. Stubborn mode keeps a pin on its current Desktop instead.
 - **Hide without losing your place.** Collapse a pin into a movable indicator. Hover to preview it and click to restore its previous geometry and settings.
-- **Move images back out.** Copy a rotated pin to the clipboard, or drag it to another app as a PNG file.
+- **Mirror a pin.** Click the mirror button to flip horizontally, or hold <kbd>⇧</kbd> and click to flip vertically. Reset keeps the flip, and reopening Crop still gives you the full image.
+- **Move images back out.** Copy the transformed image to the clipboard or drag it to another app as a PNG file.
 - **Manage pins in groups.** Close pins on this Desktop, on other Desktops, or everywhere. Hold <kbd>⌥</kbd> in the menu to leave hidden pins open, or close all hidden pins separately.
 - **Use it in English or Simplified Chinese.** Pinnest also includes Launch at Login and Sparkle update checks.
 

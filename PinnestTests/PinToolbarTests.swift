@@ -123,9 +123,12 @@ extension PinWindowSuite {
             controller.setScale(3.4)
             controller.setOpacity(0.4)
             controller.rotate()
+            let turnFinished = try await PinTest.wait { !controller.isTransforming }
+            try #require(turnFinished)
             controller.reset()
             let animationSettled = try await PinTest.wait {
-                abs(pin.frame.width - size.width) < 1 &&
+                !controller.isTransforming &&
+                    abs(pin.frame.width - size.width) < 1 &&
                     abs(pin.frame.height - size.height) < 1 &&
                     abs(pin.frame.maxY - top) < 1 &&
                     pin.hasShadow
@@ -141,36 +144,72 @@ extension PinWindowSuite {
             #expect(pin.hasShadow)
         }
 
-        @Test func hintTextFollowsPiercingStateImmediately() {
+        @Test func moreMenuShowsCurrentEffectsAndTogglesEachOption() async throws {
             let manager = PinManager(hoverMonitoring: false)
             defer { manager.closeAll() }
             manager.pin(PinTest.image(width: 200, height: 100))
             let controller = manager.pins[0]
-            func text(_ hint: ToolbarHint, piercing: Bool = false, stubborn: Bool = false) -> String {
-                hint.plainText(isPiercing: piercing, isStubborn: stubborn)
+            controller.setToolbar(visible: true)
+            let initial = try #require(controller.chrome?.frame)
+            func options() -> NSMenu {
+                PinOptionsMenu(controller: controller).makeMenu()
             }
+            let menu = options()
+            #expect(menu.items.map(\.title) == [
+                String(localized: "Frame"),
+                String(localized: "Piercing"),
+                String(localized: "Stubborn")
+            ])
+            #expect(menu.items.allSatisfy { $0.state == .off })
+            #expect(menu.items.allSatisfy { $0.image != nil })
+            #if compiler(>=6.4)
+                if #available(macOS 27.0, *) {
+                    #expect(menu.items.allSatisfy { $0.preferredImageVisibility == .visible })
+                }
+            #endif
+            #expect(menu.items.map(\.subtitle) == [
+                String(localized: "transparent areas show through"),
+                String(localized: "image takes clicks"),
+                String(localized: "image visible on every Desktop")
+            ])
+            var width = initial.width
+            for index in 0 ..< 3 {
+                let current = options()
+                try #require(current.numberOfItems == 3)
+                current.performActionForItem(at: index)
+                await Task.yield()
+                let next = try #require(controller.chrome?.frame.width)
+                #expect(next > width)
+                width = next
+            }
+            #expect(controller.state.isFramed && controller.panel.ignoresMouseEvents && controller.state
+                .isStubborn)
+            let active = options()
+            #expect(active.items.allSatisfy { $0.state == .on })
+            #expect(active.items.allSatisfy { $0.image != nil })
+            #expect(active.items.map(\.subtitle) == [
+                String(localized: "solid backing"),
+                String(localized: "clicks pass through"),
+                String(localized: "image visible only on this Desktop")
+            ])
+            for index in 0 ..< 3 {
+                options().performActionForItem(at: index)
+                await Task.yield()
+            }
+            #expect(controller.chrome?.frame.width == initial.width)
+        }
+
+        @Test func actionHintsIncludeShiftAlternatives() {
+            func text(_ hint: ToolbarHint) -> String { hint.plainText }
             func string(_ resource: LocalizedStringResource) -> String {
                 String(localized: resource)
             }
 
-            controller.updateHover(at: CGPoint(x: 0, y: 0))
-            controller.setHint(.piercing)
-
-            #expect(text(.piercing) == "\(string("Piercing off")) - \(string("image takes clicks"))")
-            #expect(text(.piercing, piercing: true) ==
-                "\(string("Piercing on")) - \(string("clicks pass through"))")
-
-            controller.togglePiercing()
-            #expect(controller.state.hoveredHint == .piercing)
-            #expect(controller.state.isPiercing)
-
-            #expect(text(.stubborn, stubborn: true) ==
-                "\(string("Stubborn on")) - \(string("image visible only on this Desktop"))")
-            #expect(text(.stubborn) ==
-                "\(string("Stubborn off")) - \(string("image visible on every Desktop"))")
             #expect(text(.copy) == "\(string("Copy to clipboard")) / \(string("Drag as image file"))")
-            #expect(text(.rotate) ==
+            #expect(text(.direction(.rotate)) ==
                 "\(string("Rotate clockwise")) / Shift + \(string("Rotate counterclockwise"))")
+            #expect(text(.direction(.mirror)) ==
+                "\(string("Flip horizontally")) / Shift + \(string("Flip vertically"))")
             #expect(text(.reset) == string("Reset size, rotation & opacity"))
         }
 
@@ -181,17 +220,19 @@ extension PinWindowSuite {
             let controller = manager.pins[0]
             let panel = try #require(PinTest.panel(of: controller))
 
-            controller.updateHover(at: CGPoint(x: panel.frame.midX, y: panel.frame.midY))
+            manager.updateHover(at: CGPoint(x: panel.frame.midX, y: panel.frame.midY))
+            let visible = try await PinTest.wait { controller.state.isToolbarVisible }
+            try #require(visible)
             controller.setHint(.copy)
             #expect(controller.state.hoveredHint == .copy)
 
-            controller.updateHover(at: CGPoint(x: panel.frame.maxX + 4000, y: panel.frame.midY))
+            manager.updateHover(at: CGPoint(x: panel.frame.maxX + 4000, y: panel.frame.midY))
             try await PinTest.settle(0.5)
             #expect(controller.state.isToolbarVisible == false)
             #expect(controller.state.hoveredHint == nil)
         }
 
-        @Test func hoveringOverThePinRevealsItsToolbar() {
+        @Test func hoveringOverThePinRevealsItsToolbar() async throws {
             let manager = PinManager(hoverMonitoring: false)
             defer { manager.closeAll() }
             manager.pin(PinTest.image(width: 300, height: 200))
@@ -202,8 +243,10 @@ extension PinWindowSuite {
             }
 
             #expect(controller.state.isToolbarVisible == false)
-            controller.updateHover(at: CGPoint(x: panel.frame.midX, y: panel.frame.midY))
-            #expect(controller.state.isToolbarVisible)
+            manager.updateHover(at: CGPoint(x: panel.frame.midX, y: panel.frame.midY))
+            #expect(!controller.state.isToolbarVisible)
+            let visible = try await PinTest.wait { controller.state.isToolbarVisible }
+            #expect(visible)
         }
 
         /// Toolbar-driven resizing holds the top edge, because that is where the toolbar

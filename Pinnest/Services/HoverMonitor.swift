@@ -16,15 +16,39 @@ final class HoverMonitor {
     private var globalMonitor: Any?
     private var localMonitor: Any?
 
-    init(handler: @escaping (CGPoint) -> Void) {
-        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+    init(handler: @escaping (CGPoint, Bool) -> Void) {
+        let events: NSEvent.EventTypeMask = [
+            .mouseMoved,
+            .leftMouseDown,
+            .rightMouseDown,
+            .leftMouseDragged,
+            .rightMouseDragged,
+            .leftMouseUp,
+            .rightMouseUp
+        ]
 
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { _ in
-            MainActor.assumeIsolated { handler(NSEvent.mouseLocation) }
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { event in
+            MainActor.assumeIsolated {
+                handler(NSEvent.mouseLocation, Self.isDragging(event))
+            }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { event in
-            MainActor.assumeIsolated { handler(NSEvent.mouseLocation) }
+            MainActor.assumeIsolated {
+                // Clicking a toggle keeps its live hint; only a real drag clears it.
+                let toolbarPress = event
+                    .window is ToolbarPanel && (event.type == .leftMouseDown || event.type == .rightMouseDown)
+                handler(NSEvent.mouseLocation, !toolbarPress && Self.isDragging(event))
+            }
             return event
+        }
+    }
+
+    private nonisolated static func isDragging(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .leftMouseDragged, .rightMouseDragged:
+            true
+        default:
+            false
         }
     }
 

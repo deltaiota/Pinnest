@@ -17,25 +17,25 @@ struct WindowDragArea: NSViewRepresentable {
     let onDrag: (CGSize) -> Void
     let onClick: (() -> Void)?
     let onHover: ((Bool) -> Void)?
-    let onScroll: ((NSEvent) -> Void)?
+    let onPress: ((Bool) -> Void)?
 
     init(
         onDrag: @escaping (CGSize) -> Void,
         onClick: (() -> Void)? = nil,
         onHover: ((Bool) -> Void)? = nil,
-        onScroll: ((NSEvent) -> Void)? = nil
+        onPress: ((Bool) -> Void)? = nil
     ) {
         self.onDrag = onDrag
         self.onClick = onClick
         self.onHover = onHover
-        self.onScroll = onScroll
+        self.onPress = onPress
     }
 
     func makeNSView(context _: Context) -> WindowDragView {
         let view = WindowDragView()
         view.onDrag = onDrag
         view.onClick = onClick
-        view.onScroll = onScroll
+        view.onPress = onPress
         view.onHover = onHover
         return view
     }
@@ -44,7 +44,7 @@ struct WindowDragArea: NSViewRepresentable {
         view.onDrag = onDrag
         view.onClick = onClick
         view.onHover = onHover
-        view.onScroll = onScroll
+        view.onPress = onPress
     }
 }
 
@@ -52,7 +52,7 @@ final class WindowDragView: NSView {
     var onDrag: ((CGSize) -> Void)?
     var onClick: (() -> Void)?
     var onHover: ((Bool) -> Void)?
-    var onScroll: ((NSEvent) -> Void)?
+    var onPress: ((Bool) -> Void)?
 
     private var lastLocation: CGPoint?
     private var didDrag = false
@@ -71,11 +71,20 @@ final class WindowDragView: NSView {
         }
         let area = NSTrackingArea(
             rect: .zero,
-            options: [.cursorUpdate, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            options: [.cursorUpdate, .mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
             owner: self
         )
         addTrackingArea(area)
         trackingArea = area
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: currentCursor)
+    }
+
+    override func mouseMoved(with _: NSEvent) {
+        currentCursor.set()
     }
 
     override func cursorUpdate(with _: NSEvent) {
@@ -93,17 +102,11 @@ final class WindowDragView: NSView {
         NSCursor.arrow.set()
     }
 
-    override func scrollWheel(with event: NSEvent) {
-        if let onScroll {
-            onScroll(event)
-        } else {
-            super.scrollWheel(with: event)
-        }
-    }
-
     override func mouseDown(with _: NSEvent) {
         lastLocation = NSEvent.mouseLocation
         didDrag = false
+        onPress?(true)
+        window?.invalidateCursorRects(for: self)
         NSCursor.closedHand.set()
     }
 
@@ -122,10 +125,11 @@ final class WindowDragView: NSView {
         let shouldClick = !didDrag
         lastLocation = nil
         didDrag = false
-        currentCursor.set()
-        if !bounds.contains(convert(event.locationInWindow, from: nil)) {
-            onHover?(false)
-        }
+        onPress?(false)
+        window?.invalidateCursorRects(for: self)
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        (inside ? NSCursor.openHand : NSCursor.arrow).set()
+        onHover?(inside)
         if shouldClick {
             onClick?()
         }

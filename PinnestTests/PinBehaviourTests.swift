@@ -194,7 +194,7 @@ extension PinWindowSuite {
             #expect(abs(end.minY - start.minY) < 1)
         }
 
-        @Test func rotatingSwapsTheWindowsDimensionsAndHoldsTheTopEdge() throws {
+        @Test func rotatingSwapsTheWindowsDimensionsAndHoldsTheTopEdge() async throws {
             let manager = PinManager()
             defer { manager.closeAll() }
             manager.pin(PinTest.image(width: 400, height: 200))
@@ -203,8 +203,10 @@ extension PinWindowSuite {
             let before = panel.frame
 
             controller.rotate()
-
             #expect(controller.state.quarterTurns == 1)
+            let finished = try await PinTest.wait { !controller.isTransforming }
+            try #require(finished)
+
             #expect(abs(panel.frame.width - before.height) < 0.5)
             #expect(abs(panel.frame.height - before.width) < 0.5)
             // The toolbar is anchored to the pin's top edge, so it must not have moved.
@@ -214,7 +216,7 @@ extension PinWindowSuite {
 
         /// Rotation changes the drawn silhouette, so the pin's shadow has to keep
         /// agreeing with its opacity rather than lingering from the previous shape.
-        @Test func rotationKeepsTheShadowConsistentWithOpacity() throws {
+        @Test func rotationKeepsTheShadowConsistentWithOpacity() async throws {
             let manager = PinManager()
             defer { manager.closeAll() }
             manager.pin(PinTest.image(width: 400, height: 200))
@@ -222,18 +224,24 @@ extension PinWindowSuite {
             let panel = try #require(PinTest.panel(of: controller))
 
             controller.rotate()
+            let opaqueTurn = try await PinTest.wait { !controller.isTransforming }
+            try #require(opaqueTurn)
             #expect(panel.hasShadow)
 
             controller.setOpacity(0.5)
             controller.rotate()
+            let translucentTurn = try await PinTest.wait { !controller.isTransforming }
+            try #require(translucentTurn)
             #expect(panel.hasShadow == false)
 
             controller.setOpacity(1)
             controller.rotate()
+            let restoredTurn = try await PinTest.wait { !controller.isTransforming }
+            try #require(restoredTurn)
             #expect(panel.hasShadow)
         }
 
-        @Test func shiftRotatesTheOtherWay() {
+        @Test func shiftRotatesTheOtherWay() async throws {
             let manager = PinManager()
             defer { manager.closeAll() }
             manager.pin(PinTest.image(width: 400, height: 200))
@@ -241,9 +249,13 @@ extension PinWindowSuite {
 
             controller.rotate(clockwise: false)
             #expect(controller.state.quarterTurns == 3)
+            let counterclockwise = try await PinTest.wait { !controller.isTransforming }
+            try #require(counterclockwise)
 
             controller.rotate(clockwise: true)
             #expect(controller.state.quarterTurns == 0)
+            let clockwise = try await PinTest.wait { !controller.isTransforming }
+            try #require(clockwise)
         }
 
         /// A translucent pin must not drag a window shadow around behind it — that haze is
