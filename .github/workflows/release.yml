@@ -25,11 +25,9 @@ concurrency:
 
 jobs:
   release:
-    # Icon Composer's asset compiler requires the macOS 26 runtime. Pin the
-    # matching hosted image and Xcode, and fail fast if Swift 6.2 is absent.
-    runs-on: macos-26
+    runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
       APPLE_DEVELOPMENT_CERTIFICATE: ${{ secrets.APPLE_DEVELOPMENT_CERTIFICATE }}
@@ -44,11 +42,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild -version
-          swift_version="$(xcrun swift --version)"
-          printf '%s\n' "$swift_version"
-          [[ "$swift_version" == *"Swift version 6.2"* ]] || {
-            echo "Release requires Swift 6.2, but selected toolchain reports: $swift_version" >&2
+          xcode_version="$(xcodebuild -version)"
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          printf '%s\nmacOS SDK %s\n' "$xcode_version" "$sdk"
+          xcrun swift --version
+          [[ "$xcode_version" == Xcode\ 27.* && "$sdk" == 27.* ]] || {
+            echo "Release requires Xcode 27 and the macOS 27 SDK." >&2
             exit 1
           }
 

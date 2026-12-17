@@ -66,11 +66,9 @@ struct PinOptionsMenu: View {
         let menu = NSHostingMenu(rootView: self)
         menu.update()
         // macOS 27 can hide a menu item's image even when SwiftUI supplies one.
-        #if compiler(>=6.4)
-            if #available(macOS 27.0, *) {
-                for item in menu.items { item.preferredImageVisibility = .visible }
-            }
-        #endif
+        if #available(macOS 27.0, *) {
+            for item in menu.items { item.preferredImageVisibility = .visible }
+        }
         return menu
     }
 

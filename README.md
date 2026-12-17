@@ -61,7 +61,7 @@ Create pins from the clipboard, image files, Finder's **Open With** menu, the ma
 
 ## Build from Source
 
-Open `Pinnest.xcodeproj` in Xcode, or use:
+Open `Pinnest.xcodeproj` in Xcode 27 or later, or use:
 
 ```sh
 xcodebuild build -project Pinnest.xcodeproj -scheme Pinnest \

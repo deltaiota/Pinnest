@@ -84,9 +84,7 @@ final class ToolbarPresenter {
             let glass = NSGlassEffectView(frame: glassFrame)
             glass.style = .clear
             glass.cornerRadius = toolbarSize.height / 2
-            #if compiler(>=6.4)
-                if #available(macOS 27.0, *) { glass.effectIsInteractive = true }
-            #endif
+            if #available(macOS 27.0, *) { glass.effectIsInteractive = true }
             glass.contentView = hosting
             container.addSubview(glass)
             panel.contentView = container

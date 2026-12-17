@@ -190,11 +190,9 @@ extension PinWindowSuite {
             ])
             #expect(menu.items.allSatisfy { $0.state == .off })
             #expect(menu.items.allSatisfy { $0.image != nil })
-            #if compiler(>=6.4)
-                if #available(macOS 27.0, *) {
-                    #expect(menu.items.allSatisfy { $0.preferredImageVisibility == .visible })
-                }
-            #endif
+            if #available(macOS 27.0, *) {
+                #expect(menu.items.allSatisfy { $0.preferredImageVisibility == .visible })
+            }
             let effects = [
                 String(localized: "solid backing"),
                 String(localized: "clicks pass through"),
