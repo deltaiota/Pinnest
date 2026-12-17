@@ -10,15 +10,13 @@ extension PinController {
         let piercing = !state.isPiercing
         state.apply(isPiercing: piercing)
         panel.ignoresMouseEvents = state.isHidden ? false : piercing
-        chrome?.updateOptions(state)
-        layoutToolbar()
+        chrome?.updateWidth()
     }
 
     func toggleStubborn() {
         let stubborn = !state.isStubborn
         let shared = !stubborn
         state.apply(isStubborn: stubborn)
-        chrome?.updateOptions(state)
 
         // `collectionBehavior` alone does not migrate an already ordered all-Spaces
         // window. Re-order the image first so managed mode binds it to the active
@@ -27,7 +25,7 @@ extension PinController {
         panel.applySpacePolicy(shared: shared)
         panel.orderFrontRegardless()
         chrome?.rehome(attachedTo: panel, shared: shared)
-        layoutToolbar()
+        chrome?.updateWidth()
     }
 
     func renderedImage() -> NSImage {

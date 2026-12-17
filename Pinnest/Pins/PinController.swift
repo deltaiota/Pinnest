@@ -27,7 +27,7 @@ final class PinController {
 
     weak var manager: PinManager?
     var shadowRefreshWork: DispatchWorkItem?
-    var isEditingNumber = false
+    var isEditingNumber: Bool { state.editingMetric != nil }
     var moveObserver: (any NSObjectProtocol)?
     var isTransforming = false
     private(set) var isAdjustingNumber = false
@@ -81,6 +81,7 @@ final class PinController {
         panel.orderFrontRegardless()
         chrome = ToolbarPresenter(
             attachedTo: panel,
+            state: state,
             content: PinToolbarView(controller: self)
         )
         layoutToolbar()
@@ -279,18 +280,20 @@ final class PinController {
     }
 
     func beginEditingNumber(_ metric: PinMetric) {
-        guard !isEditingNumber, !isAdjustingNumber, state.isToolbarVisible else { return }
+        guard state.editingMetric != metric, !isAdjustingNumber, state.isToolbarVisible else { return }
         hintWork?.cancel()
         hintWork = nil
         state.apply(hoveredHint: nil)
-        isEditingNumber = true
-        chrome?.edit(metric, controller: self)
+        if !isEditingNumber { chrome?.beginEditing(controller: self) }
+        state.editingMetric = metric
+        chrome?.updateWidth()
     }
 
     func endEditingNumber() {
         guard isEditingNumber else { return }
-        isEditingNumber = false
+        state.editingMetric = nil
         chrome?.endEditing()
+        chrome?.updateWidth()
         manager?.resumeHover()
     }
 

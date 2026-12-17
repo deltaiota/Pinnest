@@ -25,6 +25,8 @@ final class PinState {
     private(set) var isStubborn = false
     private(set) var isFramed = false
     var turn: FramedTurn?
+    var editingMetric: PinMetric?
+    var toolbarExpansion = ToolbarExpansion()
 
     var frameInset: CGFloat { isFramed ? 10 : 0 }
     private(set) var isHidden = false

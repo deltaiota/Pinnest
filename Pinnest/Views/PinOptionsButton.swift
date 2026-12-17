@@ -31,11 +31,19 @@ private enum PinOption: CaseIterable {
         }
     }
 
-    func subtitle(enabled: Bool) -> LocalizedStringResource {
+    var subtitle: LocalizedStringResource {
         switch self {
-        case .frame: enabled ? "solid backing" : "transparent areas show through"
-        case .piercing: enabled ? "clicks pass through" : "image takes clicks"
-        case .stubborn: enabled ? "image visible only on this Desktop" : "image visible on every Desktop"
+        case .frame: "solid backing"
+        case .piercing: "clicks pass through"
+        case .stubborn: "image visible only on this Desktop"
+        }
+    }
+
+    func width(in expansion: ToolbarExpansion) -> CGFloat {
+        switch self {
+        case .frame: expansion.frame
+        case .piercing: expansion.piercing
+        case .stubborn: expansion.stubborn
         }
     }
 
@@ -70,7 +78,7 @@ struct PinOptionsMenu: View {
         ForEach(PinOption.allCases, id: \.self) { option in
             Toggle(isOn: option.binding(for: controller)) {
                 Label { Text(String(localized: option.title)) } icon: { Image(systemSymbol: option.symbol) }
-                Text(String(localized: option.subtitle(enabled: option.enabled(in: controller.state))))
+                Text(String(localized: option.subtitle))
             }
         }
     }
@@ -80,29 +88,17 @@ struct PinOptionsButton: View {
     let controller: PinController
     @State private var hovering = false
     @State private var tracking = false
-    private static let iconWidth: CGFloat = 14
-    private static let spacing: CGFloat = 4
-
-    /// Resolve the extra width synchronously so a turn started in the same event
-    /// anchors to the new toolbar, not a pending SwiftUI layout pass.
-    static func extraWidth(for state: PinState) -> CGFloat {
-        let count = PinOption.allCases.count { $0.enabled(in: state) }
-        return CGFloat(count) * (iconWidth + spacing)
-    }
 
     var body: some View {
         let active = PinOption.allCases.filter { $0.enabled(in: controller.state) }
         Button(action: showMenu) {
-            HStack(spacing: Self.spacing) {
+            HStack(spacing: 0) {
                 Image(systemSymbol: .ellipsis).font(.system(size: 11, weight: .semibold))
-                ForEach(active, id: \.self) { option in
-                    Image(systemSymbol: option.symbol).font(.system(size: 10, weight: .medium))
-                        .frame(width: Self.iconWidth)
-                }
+                OptionIcons(state: controller.state)
             }
             .padding(.horizontal, 8)
             .frame(height: 24)
-            .background(.primary.opacity(hovering || tracking ? 0.14 : 0.065), in: Capsule())
+            .background(.primary.opacity(hovering || tracking ? 0.18 : 0.10), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -118,6 +114,7 @@ struct PinOptionsButton: View {
     }
 
     private func showMenu() {
+        if controller.isEditingNumber { controller.endEditingNumber() }
         guard let toolbar = controller.chrome?.frame else { return }
         controller.setHint(nil)
         controller.isShowingOptions = true
@@ -130,5 +127,23 @@ struct PinOptionsButton: View {
         let menu = PinOptionsMenu(controller: controller).makeMenu()
         let point = CGPoint(x: toolbar.maxX - menu.size.width, y: toolbar.minY - 4)
         menu.popUp(positioning: nil, at: point, in: nil)
+    }
+
+    private struct OptionIcons: View {
+        let state: PinState
+
+        var body: some View {
+            ForEach(PinOption.allCases, id: \.self) { option in
+                let width = option.width(in: state.toolbarExpansion)
+                let progress = width / ToolbarExpansion.optionWidth
+                Image(systemSymbol: option.symbol)
+                    .font(.system(size: 10, weight: .medium))
+                    .fixedSize()
+                    .scaleEffect(0.55 + 0.45 * progress)
+                    .opacity(progress)
+                    .frame(width: width)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }

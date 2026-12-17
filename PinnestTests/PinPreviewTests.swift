@@ -159,15 +159,18 @@ extension PinWindowSuite {
             pin.leaveToolbar()
             pin.setHint(.metric(.opacity))
             #expect(hint.alphaValue == 1 && hint.ignoresMouseEvents)
-            let initial = hint.frame
-            let toolbar = pin.chrome?.frame
+            let initial = try #require(pin.chrome?.frame)
+            let toolbar = try #require(pin.panel.childWindows?.first { $0 is ToolbarPanel })
             pin.beginEditingNumber(.opacity)
-            let compact = try await PinTest.wait { hint.frame.width < initial.width && hint.isKeyWindow }
-            #expect(compact)
-            #expect(!hint.ignoresMouseEvents && hint.alphaValue == 1)
-            #expect(pin.chrome?.frame == toolbar)
+            let expanded = try await PinTest.wait {
+                toolbar.isKeyWindow && pin.chrome?.frame.width == initial.width + ToolbarExpansion.fieldWidth
+            }
+            #expect(expanded)
+            #expect(hint.ignoresMouseEvents && !hint.canBecomeKey && hint.alphaValue == 0)
+            #expect(pin.chrome?.frame.origin == initial.origin)
             pin.endEditingNumber()
-            #expect(hint.ignoresMouseEvents && !hint.canBecomeKey)
+            let restored = try await PinTest.wait { pin.chrome?.frame == initial }
+            #expect(restored && !toolbar.canBecomeKey && !toolbar.isKeyWindow)
         }
 
         @Test func returnAppliesAndEscapeCancelsOnTheNextEdit() async throws {
@@ -176,19 +179,19 @@ extension PinWindowSuite {
             manager.pin(PinTest.image(width: 240, height: 160))
             let pin = manager.pins[0]
             pin.setToolbar(visible: true)
-            let hint = try #require(pin.panel.childWindows?.first { $0 is HintPanel })
-            var scaleWidths: (input: CGFloat, capsule: CGFloat)?
+            let toolbar = try #require(pin.panel.childWindows?.first { $0 is ToolbarPanel })
+            var scaleWidths: (input: CGFloat, bar: CGFloat)?
             for metric in [PinMetric.scale, .opacity] {
                 pin.beginEditingNumber(metric)
-                let focused = try await PinTest.wait { hint.firstResponder is NSTextView }
+                let focused = try await PinTest.wait { toolbar.firstResponder is NSTextView }
                 try #require(focused)
-                let field = try #require(hint.firstResponder as? NSTextView)
+                let field = try #require(toolbar.firstResponder as? NSTextView)
                 try await PinTest.settle(0.25)
                 if let scaleWidths {
                     #expect(field.visibleRect.width == scaleWidths.input)
-                    #expect(hint.frame.width > scaleWidths.capsule)
+                    #expect(toolbar.frame.width == scaleWidths.bar)
                 } else {
-                    scaleWidths = (field.visibleRect.width, hint.frame.width)
+                    scaleWidths = (field.visibleRect.width, toolbar.frame.width)
                 }
                 let maximum = metric == .scale ? "1000" : "100"
                 field.selectAll(nil)
@@ -205,11 +208,11 @@ extension PinWindowSuite {
                 let key = submit ? "\r" : "\u{1B}"
                 let event = try #require(NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: hint.windowNumber,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: toolbar.windowNumber,
                     context: nil, characters: key, charactersIgnoringModifiers: key,
                     isARepeat: false, keyCode: submit ? 36 : 53
                 ))
-                hint.sendEvent(event)
+                toolbar.sendEvent(event)
                 let ended = try await PinTest.wait { !pin.isEditingNumber }
                 #expect(ended)
                 #expect(metric.value(in: pin.state) == (submit ? 0.63 : 1))
@@ -222,7 +225,7 @@ extension PinWindowSuite {
             manager.pin(PinTest.image(width: 240, height: 160))
             let pin = manager.pins[0]
             pin.setToolbar(visible: true)
-            let hint = try #require(pin.panel.childWindows?.first { $0 is HintPanel })
+            let hint = try #require(pin.panel.childWindows?.first { $0 is PinPanel })
             for metric in [PinMetric.scale, .opacity] {
                 pin.beginAdjustingNumber(metric)
                 pin.leaveToolbar()

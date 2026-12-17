@@ -5,9 +5,10 @@ extension PinController {
         guard !isTransforming, !isHidden else { return }
         let previous = state.frameInset
         state.apply(isFramed: !state.isFramed)
-        chrome?.updateOptions(state)
         let delta = previous - state.frameInset
-        commitGeometry(PinGeometry.constrain(exactFrame.insetBy(dx: delta, dy: delta), to: screenFrame))
+        let next = PinGeometry.constrain(exactFrame.insetBy(dx: delta, dy: delta), to: screenFrame)
+        commitGeometry(next, toolbar: chrome?.frame)
+        chrome?.updateWidth()
         updateShadow()
     }
 

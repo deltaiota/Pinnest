@@ -29,7 +29,7 @@ Create pins from the clipboard, image files, Finder's **Open With** menu, the ma
 ## What It Can Do
 
 - **Stay out of the way.** Pause over a pin to reveal its toolbar. Only one toolbar appears at a time, even when images overlap.
-- **Adjust scale and opacity.** Hover over either icon to see its value. Drag vertically to adjust it, or click to type a percentage in the hint bar. Return applies it and Esc cancels.
+- **Adjust scale and opacity.** Hover over either icon to see its value. Drag vertically to adjust it, or click to type a percentage directly in the toolbar. Return applies it and Esc cancels.
 - **See active options.** Open More (•••) to toggle Frame, Piercing, or Stubborn. Enabled options appear beside the dots.
 - **Place and resize precisely.** Scroll to zoom toward the pointer, enter an exact scale, or drag an edge or the inside of a corner. Hold <kbd>⌥</kbd> to resize from the center.
 - **Adjust the image.** Drag the outer rim of a corner to turn the pin in 90° steps as you drag. You can also click the rotate button (hold <kbd>⇧</kbd> to reverse). Use <kbd>⌘</kbd>+scroll to adjust opacity from 10% to 100%. Reset restores native size, rotation, and opacity.

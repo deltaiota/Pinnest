@@ -273,38 +273,6 @@
         }
       }
     },
-    "image takes clicks" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "image takes clicks"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图像可以被光标控制"
-          }
-        }
-      }
-    },
-    "image visible on every Desktop" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "image visible on every Desktop"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图像会在所有桌面显示"
-          }
-        }
-      }
-    },
     "image visible only on this Desktop" : {
       "localizations" : {
         "en" : {
@@ -375,12 +343,6 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "边框" } }
       }
     },
-    "Apply" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apply" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "应用" } }
-      }
-    },
     "More" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "More" } },
@@ -415,22 +377,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不透明底板遮住下方内容"
-          }
-        }
-      }
-    },
-    "transparent areas show through" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "transparent areas show through"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "透明区域可见下方内容"
           }
         }
       }

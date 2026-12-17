@@ -7,7 +7,7 @@ import AppKit
 
 /// The image window. It never takes key status, in either mode: a reference image
 /// that steals your text cursor is worse than useless.
-class PinPanel: NSPanel {
+final class PinPanel: NSPanel {
     override var canBecomeKey: Bool {
         false
     }
@@ -25,19 +25,15 @@ class PinPanel: NSPanel {
     }
 }
 
-/// Only an expanded number field may take focus. A normal hint is click-through.
-final class HintPanel: PinPanel {
+/// Only the inline percentage editor needs keyboard focus.
+final class ToolbarPanel: NSPanel {
     var onResign: (() -> Void)?
-    override var canBecomeKey: Bool { !ignoresMouseEvents }
+    override var canBecomeKey: Bool { onResign != nil }
 
     override func resignKey() {
         super.resignKey()
         onResign?()
     }
-}
-
-final class ToolbarPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
 
     override var canBecomeMain: Bool {
         false

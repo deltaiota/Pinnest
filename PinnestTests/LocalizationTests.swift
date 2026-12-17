@@ -28,7 +28,6 @@ struct LocalizationTests {
             "Crop": "裁剪",
             "Crop image": "裁剪图像",
             "Drag as image file": "拖拽图像为文件",
-            "Apply": "应用",
             "Frame": "边框",
             "More": "更多",
             "Hide pin": "隐藏图像",
@@ -57,11 +56,8 @@ struct LocalizationTests {
             "Version %@ (%@)": "版本%@（%@）",
             "clicks pass through": "光标操作会穿透图像",
             "drag, or click to type": "拖动调整，或单击输入",
-            "image takes clicks": "图像可以被光标控制",
-            "image visible on every Desktop": "图像会在所有桌面显示",
             "image visible only on this Desktop": "图像仅在此桌面显示",
-            "solid backing": "不透明底板遮住下方内容",
-            "transparent areas show through": "透明区域可见下方内容"
+            "solid backing": "不透明底板遮住下方内容"
         ]
 
         for (key, expected) in translations {

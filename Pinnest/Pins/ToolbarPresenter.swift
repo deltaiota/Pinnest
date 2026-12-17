@@ -6,6 +6,33 @@
 import AppKit
 import SwiftUI
 
+/// The window, glass and controls use the same interpolated widths, including
+/// when a second action reverses a transition before it finishes.
+struct ToolbarExpansion: Equatable {
+    static let optionWidth: CGFloat = 18
+    static let fieldWidth: CGFloat = 56
+
+    var frame: CGFloat = 0
+    var piercing: CGFloat = 0
+    var stubborn: CGFloat = 0
+    var scale: CGFloat = 0
+    var opacity: CGFloat = 0
+    var width: CGFloat { frame + piercing + stubborn + scale + opacity }
+
+    func interpolated(to target: Self, progress: CGFloat) -> Self {
+        func width(_ start: CGFloat, _ end: CGFloat) -> CGFloat {
+            start + (end - start) * progress
+        }
+        return Self(
+            frame: width(frame, target.frame),
+            piercing: width(piercing, target.piercing),
+            stubborn: width(stubborn, target.stubborn),
+            scale: width(scale, target.scale),
+            opacity: width(opacity, target.opacity)
+        )
+    }
+}
+
 /// Owns a pin's chrome: the toolbar window, whether it is showing, and the hint bar
 /// that rides above it. Keeping this out of `PinController` leaves that type to do one
 /// job — track the pin's geometry.
@@ -18,19 +45,25 @@ final class ToolbarPresenter {
         defer: false
     )
     private let hint: HintPresenter
-    private let baseWidth: CGFloat
-    private var size: CGSize
+    private let state: PinState
+    private let baseSize: CGSize
+    private var anchorX: CGFloat = 0
+    private var rightLimit: CGFloat = 0
+    private var displayLink: CADisplayLink?
+    private var start = ToolbarExpansion()
+    private var target = ToolbarExpansion()
+    private var began: CFTimeInterval = 0
+    private var outsideClick: Any?
     private let room: CGFloat
     private(set) var isVisible = false
 
-    init(attachedTo parent: NSWindow, content: some View) {
+    init(attachedTo parent: NSWindow, state: PinState, content: some View) {
+        self.state = state
         panel.configureAsPinSurface()
         panel.acceptsMouseMovedEvents = true
         let hosting = NSHostingView(rootView: content.modifier(ToolbarFinish()))
-        // Only changes to the active status icons can resize the toolbar.
         let toolbarSize = hosting.fittingSize
-        baseWidth = toolbarSize.width
-        size = toolbarSize
+        baseSize = toolbarSize
         hosting.sizingOptions = []
         hosting.frame = CGRect(origin: .zero, size: toolbarSize)
         if #available(macOS 26.0, *) {
@@ -90,27 +123,27 @@ final class ToolbarPresenter {
         hint.move(by: delta)
     }
 
-    /// Placement derives from the pin's *exact* frame, then snaps to whole points:
-    /// reading the window's own rounded frame made the toolbar hop by a pixel as the
-    /// pin's fractional height rounded up and down during a zoom.
+    /// Anchor the collapsed bar, not the changing width. Clamp only when the
+    /// extended trailing edge runs out of screen; shrinking restores the anchor.
     func layout(pin: CGRect, screen: CGRect) {
-        var frame = PinGeometry.toolbarFrame(pin: pin, size: size, screen: screen)
-        frame.origin.x = frame.origin.x.rounded()
-        frame.origin.y = frame.origin.y.rounded()
-        panel.setFrame(frame.insetBy(dx: -room, dy: -room), display: true)
+        let image = pin.insetBy(dx: state.frameInset, dy: state.frameInset)
+        let base = PinGeometry.toolbarFrame(pin: image, size: baseSize, screen: screen, gap: 14)
+        anchorX = base.minX.rounded()
+        rightLimit = screen.maxX - 4
+        place(at: base.minY.rounded())
     }
 
-    func layout(pin: CGRect, screen: CGRect, animated: Bool) {
-        guard animated else { return layout(pin: pin, screen: screen) }
-        var frame = PinGeometry.toolbarFrame(pin: pin, size: size, screen: screen)
-        frame.origin.x = frame.origin.x.rounded()
-        frame.origin.y = frame.origin.y.rounded()
-        panel.animator().setFrame(frame.insetBy(dx: -room, dy: -room), display: true)
+    private func place(at y: CGFloat) {
+        let width = baseSize.width + state.toolbarExpansion.width.rounded()
+        let rect = CGRect(x: min(anchorX, rightLimit - width), y: y, width: width, height: baseSize.height)
+        let windowFrame = rect.insetBy(dx: -room, dy: -room)
+        if panel.frame != windowFrame { panel.setFrame(windowFrame, display: true) }
     }
 
     func setVisible(_ visible: Bool) {
         guard isVisible != visible else { return }
         isVisible = visible
+        if !visible { finishExpansion() }
         panel.ignoresMouseEvents = !visible
         let alpha: CGFloat = visible ? 1 : 0
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -123,8 +156,44 @@ final class ToolbarPresenter {
         }
     }
 
-    func updateOptions(_ state: PinState) {
-        size.width = baseWidth + PinOptionsButton.extraWidth(for: state)
+    func updateWidth() {
+        let option = ToolbarExpansion.optionWidth
+        let field = ToolbarExpansion.fieldWidth
+        start = state.toolbarExpansion
+        target = ToolbarExpansion(
+            frame: state.isFramed ? option : 0,
+            piercing: state.isPiercing ? option : 0,
+            stubborn: state.isStubborn ? option : 0,
+            scale: state.editingMetric == .scale ? field : 0,
+            opacity: state.editingMetric == .opacity ? field : 0
+        )
+        guard isVisible, start != target, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let content = panel.contentView
+        else {
+            finishExpansion()
+            return
+        }
+        began = CACurrentMediaTime()
+        if displayLink == nil {
+            let link = content.displayLink(target: self, selector: #selector(stepExpansion(_:)))
+            displayLink = link
+            link.add(to: .main, forMode: .common)
+        }
+    }
+
+    @objc private func stepExpansion(_ link: CADisplayLink) {
+        let time = max(0, (link.targetTimestamp - began) / 0.18)
+        guard time < 1 else { return finishExpansion() }
+        state.toolbarExpansion = start.interpolated(to: target, progress: time * time * (3 - 2 * time))
+        place(at: frame.minY)
+    }
+
+    private func finishExpansion() {
+        displayLink?.invalidate()
+        displayLink = nil
+        guard state.toolbarExpansion != target else { return }
+        state.toolbarExpansion = target
+        place(at: frame.minY)
     }
 
     func showHint(_ value: ToolbarHint, state: PinState, on screen: CGRect) {
@@ -139,12 +208,26 @@ final class ToolbarPresenter {
         hint.showHUD(metric, value: value, pin: pin, screen: screen)
     }
 
-    func edit(_ metric: PinMetric, controller: PinController) {
-        hint.edit(metric, controller: controller, near: frame)
+    func beginEditing(controller: PinController) {
+        hint.hide()
+        panel.onResign = { [weak controller] in controller?.endEditingNumber() }
+        panel.makeKeyAndOrderFront(nil)
+        outsideClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+            [weak panel] event in
+            if event.window !== panel { panel?.onResign?() }
+            return event
+        }
     }
 
     func endEditing() {
-        hint.endEditing()
+        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
+        outsideClick = nil
+        panel.onResign = nil
+        if panel.isKeyWindow {
+            panel.makeFirstResponder(nil)
+            panel.orderOut(nil)
+            panel.orderFrontRegardless()
+        }
     }
 
     /// Collection behavior does not migrate a window that is already ordered on all
@@ -160,6 +243,9 @@ final class ToolbarPresenter {
     }
 
     func close() {
+        displayLink?.invalidate()
+        displayLink = nil
+        if outsideClick != nil { endEditing() }
         hint.close()
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)

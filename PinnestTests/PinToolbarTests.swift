@@ -144,7 +144,31 @@ extension PinWindowSuite {
             #expect(pin.hasShadow)
         }
 
-        @Test func moreMenuShowsCurrentEffectsAndTogglesEachOption() async throws {
+        @Test func expansionAtRightEdgeReturnsToItsAnchor() async throws {
+            let manager = PinManager(hoverMonitoring: false)
+            defer { manager.closeAll() }
+            manager.pin(PinTest.image(width: 120, height: 80))
+            let pin = manager.pins[0]
+            let screen = pin.screenFrame
+            pin.move(by: CGSize(width: screen.maxX - pin.exactFrame.maxX, height: 0))
+            pin.setToolbar(visible: true)
+            let initial = try #require(pin.chrome?.frame)
+            pin.togglePiercing()
+            pin.toggleStubborn()
+            pin.togglePiercing()
+            let settled = try await PinTest.wait {
+                pin.chrome?.frame.width == initial.width + ToolbarExpansion.optionWidth
+            }
+            try #require(settled)
+            let wider = try #require(pin.chrome?.frame)
+            #expect(screen.contains(wider))
+            #expect(wider.maxX == initial.maxX && wider.minY == initial.minY)
+            pin.toggleStubborn()
+            let restored = try await PinTest.wait { pin.chrome?.frame == initial }
+            #expect(restored)
+        }
+
+        @Test func moreMenuDescribesEnabledEffectsAndKeepsItsAnchor() async throws {
             let manager = PinManager(hoverMonitoring: false)
             defer { manager.closeAll() }
             manager.pin(PinTest.image(width: 200, height: 100))
@@ -167,34 +191,36 @@ extension PinWindowSuite {
                     #expect(menu.items.allSatisfy { $0.preferredImageVisibility == .visible })
                 }
             #endif
-            #expect(menu.items.map(\.subtitle) == [
-                String(localized: "transparent areas show through"),
-                String(localized: "image takes clicks"),
-                String(localized: "image visible on every Desktop")
-            ])
+            let effects = [
+                String(localized: "solid backing"),
+                String(localized: "clicks pass through"),
+                String(localized: "image visible only on this Desktop")
+            ]
+            #expect(menu.items.compactMap(\.subtitle) == effects)
             var width = initial.width
             for index in 0 ..< 3 {
                 let current = options()
                 try #require(current.numberOfItems == 3)
                 current.performActionForItem(at: index)
-                await Task.yield()
-                let next = try #require(controller.chrome?.frame.width)
-                #expect(next > width)
-                width = next
+                let expected = width + ToolbarExpansion.optionWidth
+                let expanded = try await PinTest.wait { controller.chrome?.frame.width == expected }
+                #expect(expanded)
+                #expect(controller.chrome?.frame.origin == initial.origin)
+                width = expected
             }
             #expect(controller.state.isFramed && controller.panel.ignoresMouseEvents && controller.state
                 .isStubborn)
             let active = options()
             #expect(active.items.allSatisfy { $0.state == .on })
             #expect(active.items.allSatisfy { $0.image != nil })
-            #expect(active.items.map(\.subtitle) == [
-                String(localized: "solid backing"),
-                String(localized: "clicks pass through"),
-                String(localized: "image visible only on this Desktop")
-            ])
+            #expect(active.items.compactMap(\.subtitle) == effects)
             for index in 0 ..< 3 {
                 options().performActionForItem(at: index)
-                await Task.yield()
+                let expected = width - ToolbarExpansion.optionWidth
+                let collapsed = try await PinTest.wait { controller.chrome?.frame.width == expected }
+                #expect(collapsed)
+                #expect(controller.chrome?.frame.origin == initial.origin)
+                width = expected
             }
             #expect(controller.chrome?.frame.width == initial.width)
         }

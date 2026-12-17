@@ -8,11 +8,9 @@ import SFSafeSymbols
 import SwiftUI
 
 /// Owns the floating hint bar for one pin.
-///
-/// The hint only takes focus and pointer input while editing a percentage.
 @MainActor
 final class HintPresenter {
-    private let panel = HintPanel(
+    private let panel = PinPanel(
         contentRect: .zero,
         styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered,
@@ -27,8 +25,6 @@ final class HintPresenter {
         parent.addChildWindow(panel, ordered: .above)
     }
 
-    private var outsideClick: Any?
-
     func show(_ hint: ToolbarHint, state: PinState, near toolbar: CGRect, on screen: CGRect) {
         let size: CGSize
         if let hosting = panel.contentView as? NSHostingView<PinHintView>, hosting.rootView.hint == hint {
@@ -42,45 +38,6 @@ final class HintPresenter {
         let frame = PinGeometry.hintFrame(toolbar: toolbar, size: size, screen: screen)
         if frame != panel.frame { panel.setFrame(frame, display: true) }
         panel.alphaValue = 1
-    }
-
-    func edit(_ metric: PinMetric, controller: PinController, near toolbar: CGRect) {
-        let screen = controller.screenFrame
-        show(.metric(metric), state: controller.state, near: toolbar, on: screen)
-        let editor = NSHostingView(rootView: ToolbarNumberField(metric: metric, controller: controller))
-        let target = PinGeometry.hintFrame(toolbar: toolbar, size: editor.fittingSize, screen: screen)
-        editor.sizingOptions = []
-        panel.ignoresMouseEvents = false
-        panel.makeKeyAndOrderFront(nil)
-        panel.onResign = { [weak controller] in controller?.endEditingNumber() }
-        panel.contentView = editor
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            panel.setFrame(target, display: true)
-        } else {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.16
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().setFrame(target, display: true)
-            }
-        }
-        // A click on another nonactivating panel doesn't necessarily resign key.
-        outsideClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
-            [weak panel] event in
-            if event.window !== panel { panel?.onResign?() }
-            return event
-        }
-    }
-
-    func endEditing() {
-        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
-        outsideClick = nil
-        panel.onResign = nil
-        let wasKey = panel.isKeyWindow
-        if wasKey { panel.orderOut(nil) }
-        panel.ignoresMouseEvents = true
-        panel.alphaValue = 0
-        panel.contentView = nil
-        if wasKey { panel.orderFrontRegardless() }
     }
 
     func showHUD(_ metric: PinMetric, value: CGFloat, pin: CGRect, screen: CGRect) {
@@ -124,7 +81,6 @@ final class HintPresenter {
     }
 
     func close() {
-        if panel.onResign != nil { endEditing() }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         panel.close()

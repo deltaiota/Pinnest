@@ -37,20 +37,40 @@ struct ToolbarMetricButton: View {
     @GestureState private var dragging = false
 
     var body: some View {
+        let state = controller.state
+        let editing = state.editingMetric == metric
+        let expansion = state.toolbarExpansion
+        let width = metric == .scale ? expansion.scale : expansion.opacity
+        HStack(spacing: 0) {
+            icon
+            if editing || width > 0 {
+                ToolbarNumberField(metric: metric, controller: controller)
+                    .frame(width: ToolbarExpansion.fieldWidth, height: 24)
+                    .frame(width: width, alignment: .leading)
+                    .clipped()
+                    .opacity(width / ToolbarExpansion.fieldWidth)
+                    .allowsHitTesting(editing)
+            }
+        }
+        .background(.quaternary.opacity(width / ToolbarExpansion.fieldWidth), in: Capsule())
+    }
+
+    private var icon: some View {
         Image(systemSymbol: metric.symbol)
             .font(.system(size: 11, weight: .medium))
             .frame(width: 24, height: 24)
             .background(
-                hovering || dragging ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
+                (hovering || dragging) && controller.state
+                    .editingMetric != metric ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
                 in: Capsule()
             )
             .contentShape(Capsule())
-            .accessibilityLabel(Text(metric.title))
+            .accessibilityLabel(String(localized: metric.title))
             .accessibilityValue(Text(verbatim: metric.percent(in: controller.state) + "%"))
             .accessibilityHint(Text("drag, or click to type"))
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { controller.beginEditingNumber(metric) }
-            .onTapGesture { controller.beginEditingNumber(metric) }
+            .accessibilityAction { edit() }
+            .onTapGesture(perform: edit)
             .gesture(dragGesture)
             .onChange(of: dragging) { _, active in
                 if !active { finishDrag() }
@@ -62,6 +82,11 @@ struct ToolbarMetricButton: View {
             .onDisappear { finishDrag() }
     }
 
+    private func edit() {
+        if controller.state.editingMetric == metric { controller.endEditingNumber() }
+        else { controller.beginEditingNumber(metric) }
+    }
+
     /// Scaling can move the toolbar itself. Measure the drag in screen coordinates.
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 2)
@@ -69,6 +94,7 @@ struct ToolbarMetricButton: View {
             .onChanged { gesture in
                 let screenY = NSEvent.mouseLocation.y
                 if dragOrigin == nil {
+                    if controller.isEditingNumber { controller.endEditingNumber() }
                     dragOrigin = (metric.value(in: controller.state), screenY + gesture.translation.height)
                     controller.beginAdjustingNumber(metric)
                 }
@@ -98,44 +124,37 @@ struct ToolbarNumberField: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(String(localized: metric.title)).bold()
-            HStack(spacing: 2) {
-                TextField("", text: $text)
-                    .accessibilityLabel(Text(metric.title))
-                    .textFieldStyle(.plain)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .frame(width: 36)
-                    .onChange(of: text) { old, new in
-                        let value = new.trimmingCharacters(in: .whitespacesAndNewlines)
-                            .trimmingCharacters(in: CharacterSet(charactersIn: "%"))
-                        text = metric.accepts(value) ? value : old
-                    }
-                    .focused($focused)
-                    .onSubmit(commit)
-                    .onExitCommand { controller.endEditingNumber() }
-                Text(verbatim: "%").foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 6)
-            .frame(height: 20)
-            .background(.quaternary, in: Capsule())
-            Button(action: commit) {
-                Image(systemSymbol: .return).frame(width: 20, height: 20)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Apply"))
+        HStack(spacing: 2) {
+            TextField("", text: $text)
+                .accessibilityLabel(String(localized: metric.title))
+                .textFieldStyle(.plain)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 36)
+                .onChange(of: text) { old, new in
+                    let value = new.trimmingCharacters(in: .whitespacesAndNewlines)
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "%"))
+                    text = metric.accepts(value) ? value : old
+                }
+                .focused($focused)
+                .onSubmit(commit)
+                .onExitCommand { controller.endEditingNumber() }
+            Text(verbatim: "%").foregroundStyle(.secondary)
         }
         .font(.system(size: 11))
-        .fixedSize()
-        .padding(.horizontal, 9)
-        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
-        .background(.thickMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
-        .onAppear { focused = true }
+        .padding(.trailing, 6)
+        .onChange(of: controller.state.editingMetric, initial: true) { _, active in
+            if active == metric {
+                text = metric.percent(in: controller.state)
+                focused = true
+            } else {
+                focused = false
+            }
+        }
     }
 
     private func commit() {
+        guard controller.state.editingMetric == metric else { return }
         guard metric.accepts(text), let percent = Double(text) else {
             NSSound.beep()
             return
