@@ -12,6 +12,8 @@ final class PinHoverCoordinator {
     static let dwellDelay: TimeInterval = 0.15
     static let hideDelay: TimeInterval = 0.2
     static let piercingStripHeight: CGFloat = 12
+    static let piercingDwellDelay: TimeInterval = 0.4
+    static let menuGracePeriod: TimeInterval = 0.8
 
     private let pinsProvider: @MainActor () -> [PinController]
 
@@ -23,6 +25,7 @@ final class PinHoverCoordinator {
     private var dwellTimer: Timer?
     private var dwellOrigin = CGPoint.zero
     private var hideWork: DispatchWorkItem?
+    private var menuGrace: DispatchWorkItem?
     private var lastPoint: CGPoint?
     private var lastDragging = false
 
@@ -87,6 +90,10 @@ final class PinHoverCoordinator {
             return
         }
 
+        // A selected menu item can leave the pointer over another pin or empty
+        // space. Do not transfer ownership while the user returns to the controls.
+        if menuGrace != nil { return }
+
         let candidate = dragging ? nil : acquisitionTarget(at: point, among: pins)
         if let activePin, visibleImageFrame(of: activePin).contains(point) {
             cancelHide()
@@ -111,6 +118,24 @@ final class PinHoverCoordinator {
         scheduleDwell(for: candidate, at: point)
     }
 
+    func keepToolbarAfterSelection(for pin: PinController) {
+        guard activePin === pin else { return }
+        cancelDwell()
+        cancelHide()
+        menuGrace?.cancel()
+        let work = DispatchWorkItem { [weak self, weak pin] in
+            MainActor.assumeIsolated {
+                guard let self, let pin, self.activePin === pin else { return }
+                self.menuGrace = nil
+                if let point = self.lastPoint {
+                    self.update(at: point, dragging: self.lastDragging)
+                }
+            }
+        }
+        menuGrace = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuGracePeriod, execute: work)
+    }
+
     func suspend(for pin: PinController) {
         if pendingPin === pin {
             cancelDwell()
@@ -118,20 +143,30 @@ final class PinHoverCoordinator {
         hide(pin)
     }
 
+    private func dwellDelay(for pin: PinController, at point: CGPoint) -> TimeInterval {
+        // Keep the top edge fast. Elsewhere require a deliberate pause so using
+        // the app underneath a piercing pin doesn't constantly reveal its toolbar.
+        if pin.state.isPiercing, point.y < visibleImageFrame(of: pin).maxY - Self.piercingStripHeight {
+            return Self.piercingDwellDelay
+        }
+        return Self.dwellDelay
+    }
+
     private func scheduleDwell(for pin: PinController, at point: CGPoint) {
-        // Crossing a wide image can take much longer than 150 ms. Require a pause,
-        // allowing small trackpad movements without restarting the timer.
+        let delay = dwellDelay(for: pin, at: point)
         if pendingPin === pin, let dwellTimer {
-            if hypot(point.x - dwellOrigin.x, point.y - dwellOrigin.y) > 6 {
+            if hypot(point.x - dwellOrigin.x, point.y - dwellOrigin.y) > 6 ||
+                delay != dwellDelay(for: pin, at: dwellOrigin)
+            {
                 dwellOrigin = point
-                dwellTimer.fireDate = Date(timeIntervalSinceNow: Self.dwellDelay)
+                dwellTimer.fireDate = Date(timeIntervalSinceNow: delay)
             }
             return
         }
         cancelDwell()
         pendingPin = pin
         dwellOrigin = point
-        let timer = Timer(timeInterval: Self.dwellDelay, repeats: false) { [weak self, weak pin] _ in
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self, weak pin] _ in
             MainActor.assumeIsolated {
                 guard let self, let pin, self.pendingPin === pin else { return }
                 self.pendingPin = nil
@@ -190,6 +225,8 @@ final class PinHoverCoordinator {
     private func hide(_ pin: PinController) {
         if activePin === pin {
             activePin = nil
+            menuGrace?.cancel()
+            menuGrace = nil
             cancelHide()
         }
         if toolbarDragPin === pin {
@@ -213,7 +250,7 @@ final class PinHoverCoordinator {
     private func acquisitionTarget(at point: CGPoint, among pins: [PinController]) -> PinController? {
         var first: PinController?
         for pin in pins
-            where pin.exactFrame.contains(point) && isAcquirable(pin) && acquisitionRegion(of: pin)
+            where pin.exactFrame.contains(point) && isAcquirable(pin) && visibleImageFrame(of: pin)
             .contains(point)
         {
             guard first == nil else {
@@ -231,7 +268,7 @@ final class PinHoverCoordinator {
         if let windowNumbers = NSWindow.windowNumbers(options: []) {
             for number in windowNumbers {
                 for pin in pins where pin.panel.windowNumber == number.intValue {
-                    if isAcquirable(pin), acquisitionRegion(of: pin).contains(point) {
+                    if isAcquirable(pin), visibleImageFrame(of: pin).contains(point) {
                         return pin
                     }
                 }
@@ -240,7 +277,7 @@ final class PinHoverCoordinator {
 
         // A newly ordered panel can briefly be absent while the window server commits
         // it. Newer pins are the closest truthful fallback.
-        for pin in pins.reversed() where isAcquirable(pin) && acquisitionRegion(of: pin).contains(point) {
+        for pin in pins.reversed() where isAcquirable(pin) && visibleImageFrame(of: pin).contains(point) {
             return pin
         }
         return nil
@@ -269,17 +306,6 @@ final class PinHoverCoordinator {
 
     private func isInToolbar(_ point: CGPoint, of pin: PinController) -> Bool {
         pin.state.isToolbarVisible && pin.chrome?.frame.contains(point) == true
-    }
-
-    func acquisitionRegion(of pin: PinController) -> CGRect {
-        let visible = visibleImageFrame(of: pin)
-        guard pin.state.isPiercing, visible.height > Self.piercingStripHeight else { return visible }
-        return CGRect(
-            x: visible.minX,
-            y: visible.maxY - Self.piercingStripHeight,
-            width: visible.width,
-            height: Self.piercingStripHeight
-        )
     }
 
     private func visibleImageFrame(of pin: PinController) -> CGRect {

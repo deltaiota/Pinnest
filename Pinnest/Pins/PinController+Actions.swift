@@ -10,6 +10,7 @@ extension PinController {
         let piercing = !state.isPiercing
         state.apply(isPiercing: piercing)
         panel.ignoresMouseEvents = state.isHidden ? false : piercing
+        manager?.updatePiercingMonitor()
         chrome?.updateWidth()
     }
 

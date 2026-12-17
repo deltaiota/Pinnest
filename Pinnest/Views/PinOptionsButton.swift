@@ -119,14 +119,12 @@ struct PinOptionsButton: View {
         controller.setHint(nil)
         controller.isShowingOptions = true
         tracking = true
-        defer {
-            tracking = false
-            controller.isShowingOptions = false
-            controller.manager?.resumeHover()
-        }
         let menu = PinOptionsMenu(controller: controller).makeMenu()
         let point = CGPoint(x: toolbar.maxX - menu.size.width, y: toolbar.minY - 4)
-        menu.popUp(positioning: nil, at: point, in: nil)
+        let selected = menu.popUp(positioning: nil, at: point, in: nil)
+        tracking = false
+        controller.isShowingOptions = false
+        controller.manager?.optionsClosed(for: controller, selected: selected)
     }
 
     private struct OptionIcons: View {

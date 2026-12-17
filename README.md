@@ -36,7 +36,7 @@ Create pins from the clipboard, image files, Finder's **Open With** menu, the ma
 - **Crop without losing the original.** Choose Crop, then drag an edge to trim the selection or drag inside to reposition the image. Adjust zoom with the slider and turn the dial through as many revolutions as needed, or type a percentage and angle. Press Return to apply or Esc to cancel. Reopen Crop to recover areas outside the selection while the pin is open.
   - Hold <kbd>⇧</kbd> while resizing to keep the current aspect ratio, <kbd>⌥</kbd> to resize from the center, or both. Hold <kbd>⇧</kbd> to move along one axis or snap the rotation handle and dial to 15° increments.
 - **Preview transparent images.** Toggle the frame for a solid backing and a rounded border. The frame rotates with the image and stays out of copies and exported files.
-- **Work through a pin.** Piercing mode sends mouse input to the app underneath. Pause near the visible top edge of the image to bring back the toolbar.
+- **Work through a pin.** Piercing mode sends mouse input to the app underneath. Pause anywhere on the image to reveal the toolbar, or hover near its visible top edge for faster access.
 - **Choose its Desktop scope.** Pins normally appear in the same position on every virtual Desktop and over full-screen apps. Stubborn mode keeps a pin on its current Desktop instead.
 - **Hide without losing your place.** Collapse a pin into a movable indicator. Hover to preview it and click to restore its previous geometry and settings.
 - **Mirror a pin.** Click the mirror button to flip horizontally, or hold <kbd>⇧</kbd> and click to flip vertically. Reset keeps the flip, and reopening Crop still gives you the full image.

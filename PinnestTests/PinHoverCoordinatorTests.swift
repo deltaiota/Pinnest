@@ -111,6 +111,69 @@ extension PinWindowSuite {
             #expect(pin.state.isToolbarVisible)
         }
 
+        @Test func piercingReopensFromTheImageAndKeepsTheToolbarClickable() async throws {
+            let manager = PinManager(hoverMonitoring: false)
+            defer { manager.closeAll() }
+            manager.pin(PinTest.image(width: 260, height: 180))
+            let pin = manager.pins[0]
+            let centre = CGPoint(x: pin.exactFrame.midX, y: pin.exactFrame.midY)
+            let outside = CGPoint(x: pin.screenFrame.minX, y: pin.screenFrame.minY)
+            let toolbar = try #require(pin.panel.childWindows?.first { $0 is ToolbarPanel })
+            manager.updateHover(at: centre)
+            try #require(try await PinTest.wait { pin.state.isToolbarVisible })
+            let menu = PinOptionsMenu(controller: pin).makeMenu()
+            menu.performActionForItem(at: 1)
+            try #require(try await PinTest.wait { pin.state.isPiercing })
+            manager.updateHover(at: outside)
+            manager.optionsClosed(for: pin, selected: true)
+            try await PinTest.settle(0.35)
+            #expect(pin.state.isToolbarVisible)
+            try #require(try await PinTest.wait { !pin.state.isToolbarVisible })
+
+            manager.updateHover(at: centre, dragging: true)
+            try await PinTest.settle(PinHoverCoordinator.piercingDwellDelay + 0.05)
+            #expect(!pin.state.isToolbarVisible)
+            manager.updateHover(at: centre)
+            try #require(try await PinTest.wait { pin.state.isToolbarVisible && toolbar.alphaValue == 1 })
+            #expect(pin.panel.ignoresMouseEvents && !toolbar.ignoresMouseEvents)
+            #expect(PinTest.hitWindow(at: centre) != pin.panel.windowNumber)
+            let button = CGPoint(x: toolbar.frame.midX, y: toolbar.frame.midY)
+            manager.updateHover(at: button)
+            #expect(PinTest.hitWindow(at: button) == toolbar.windowNumber)
+            PinOptionsMenu(controller: pin).makeMenu().performActionForItem(at: 1)
+            try #require(try await PinTest.wait { !pin.state.isPiercing })
+            #expect(!pin.panel.ignoresMouseEvents)
+        }
+
+        @Test func consecutiveMenuSelectionsProtectTheToolbarUntilThePointerReturns() async throws {
+            let manager = PinManager(hoverMonitoring: false)
+            defer { manager.closeAll() }
+            manager.pin(PinTest.image(width: 220, height: 160))
+            manager.pin(PinTest.image(width: 220, height: 160))
+            let pin = manager.pins[0], other = manager.pins[1]
+            other.move(by: CGSize(width: 330, height: 0))
+            let otherPoint = CGPoint(x: other.exactFrame.midX, y: other.exactFrame.midY)
+            manager.updateHover(at: CGPoint(x: pin.exactFrame.midX, y: pin.exactFrame.midY))
+            try #require(try await PinTest.wait { pin.state.isToolbarVisible })
+            pin.toggleFrame()
+            manager.optionsClosed(for: pin, selected: true)
+            manager.updateHover(at: otherPoint)
+            try await PinTest.settle(0.48)
+            #expect(pin.state.isToolbarVisible && !other.state.isToolbarVisible)
+            pin.toggleStubborn()
+            manager.optionsClosed(for: pin, selected: true)
+            try await PinTest.settle(0.6)
+            #expect(pin.state.isToolbarVisible && !other.state.isToolbarVisible)
+            let toolbar = try #require(pin.chrome?.frame)
+            manager.updateHover(at: CGPoint(x: toolbar.midX, y: toolbar.midY))
+            try await PinTest.settle(0.52)
+            #expect(pin.state.isToolbarVisible && !other.state.isToolbarVisible)
+            manager.optionsClosed(for: pin, selected: false)
+            manager.updateHover(at: otherPoint)
+            try await PinTest.settle(0.32)
+            #expect(!pin.state.isToolbarVisible && other.state.isToolbarVisible)
+        }
+
         @Test func toolbarAndTaperedGapMaintainButCannotAcquire() async throws {
             let manager = PinManager(hoverMonitoring: false)
             defer { manager.closeAll() }

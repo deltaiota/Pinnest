@@ -58,6 +58,16 @@ final class PinManager {
         hoverCoordinator.suspend(for: pin)
     }
 
+    func optionsClosed(for pin: PinController, selected: Bool) {
+        if selected { hoverCoordinator.keepToolbarAfterSelection(for: pin) }
+        resumeHover()
+    }
+
+    func updatePiercingMonitor() {
+        guard let hoverMonitor else { return }
+        hoverMonitor.samplePiercingPointer(pins.contains { $0.state.isPiercing && !$0.isHidden })
+    }
+
     /// Re-evaluates the stationary pointer after an interaction has released its lock.
     func resumeHover() {
         guard hoverMonitoring else { return }
@@ -153,6 +163,8 @@ final class PinManager {
         if pins.isEmpty {
             hoverMonitor = nil
             cascadeStep = 0
+        } else if controller.state.isPiercing {
+            updatePiercingMonitor()
         }
     }
 

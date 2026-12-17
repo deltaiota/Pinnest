@@ -19,6 +19,7 @@ extension PinController {
         setHint(nil)
 
         state.apply(isHidden: true)
+        if state.isPiercing { manager?.updatePiercingMonitor() }
         panel.ignoresMouseEvents = false
         panel.hasShadow = true
         let target = hiddenFrame(for: exactFrame)
@@ -62,6 +63,7 @@ extension PinController {
                 self.isTransforming = false
                 self.state.apply(isHidden: false)
                 self.panel.ignoresMouseEvents = self.state.isPiercing
+                if self.state.isPiercing { self.manager?.updatePiercingMonitor() }
                 self.updateShadow()
                 self.layoutToolbar()
                 self.manager?.resumeHover()
