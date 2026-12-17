@@ -43,13 +43,16 @@ struct ToolbarMetricButton: View {
         let width = metric == .scale ? expansion.scale : expansion.opacity
         HStack(spacing: 0) {
             icon
-            if editing || width > 0 {
-                ToolbarNumberField(metric: metric, controller: controller)
-                    .frame(width: ToolbarExpansion.fieldWidth, height: 24)
-                    .frame(width: width, alignment: .leading)
-                    .clipped()
-                    .opacity(width / ToolbarExpansion.fieldWidth)
-                    .allowsHitTesting(editing)
+            if editing {
+                Color.clear
+                    .frame(width: width, height: 24)
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .named("pinToolbar"))
+                    } action: { slot in
+                        controller.chrome?.showEditor(for: metric, in: slot, controller: controller)
+                    }
+            } else if width > 0 {
+                Color.clear.frame(width: width, height: 24)
             }
         }
         .background(.quaternary.opacity(width / ToolbarExpansion.fieldWidth), in: Capsule())
@@ -111,55 +114,110 @@ struct ToolbarMetricButton: View {
     }
 }
 
-struct ToolbarNumberField: View {
-    let metric: PinMetric
-    let controller: PinController
-    @State private var text: String
-    @FocusState private var focused: Bool
+/// A transparent child carries only the native field. Making the glass toolbar key
+/// would change its material and light up both standard window buttons.
+final class ToolbarNumberPanel: NSPanel, NSTextFieldDelegate {
+    private weak var controller: PinController?
+    private var metric: PinMetric?
+    private var outsideClick: Any?
+    private let field = NSTextField()
+    private var lastValid = ""
 
-    init(metric: PinMetric, controller: PinController) {
-        self.metric = metric
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    init(controller: PinController) {
         self.controller = controller
-        _text = State(initialValue: metric.percent(in: controller.state))
+        let bounds = CGRect(x: 0, y: 0, width: ToolbarExpansion.fieldWidth, height: 24)
+        super.init(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        configureAsPinSurface()
+        applySpacePolicy(shared: !controller.state.isStubborn)
+        let content = NSView(frame: bounds)
+        content.clipsToBounds = true
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.alignment = .right
+        field.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        field.usesSingleLineMode = true
+        field.delegate = self
+        let unit = NSTextField(labelWithString: "%")
+        unit.font = .systemFont(ofSize: 11)
+        unit.textColor = .secondaryLabelColor
+        field.frame = CGRect(x: 0, y: 5, width: 36, height: 15)
+        unit.frame = CGRect(x: 36, y: 5, width: 16, height: 15)
+        content.addSubview(field)
+        content.addSubview(unit)
+        contentView = content
+        initialFirstResponder = field
     }
 
-    var body: some View {
-        HStack(spacing: 2) {
-            TextField("", text: $text)
-                .accessibilityLabel(String(localized: metric.title))
-                .textFieldStyle(.plain)
-                .multilineTextAlignment(.trailing)
-                .monospacedDigit()
-                .frame(width: 36)
-                .onChange(of: text) { old, new in
-                    let value = new.trimmingCharacters(in: .whitespacesAndNewlines)
-                        .trimmingCharacters(in: CharacterSet(charactersIn: "%"))
-                    text = metric.accepts(value) ? value : old
-                }
-                .focused($focused)
-                .onSubmit(commit)
-                .onExitCommand { controller.endEditingNumber() }
-            Text(verbatim: "%").foregroundStyle(.secondary)
-        }
-        .font(.system(size: 11))
-        .padding(.trailing, 6)
-        .onChange(of: controller.state.editingMetric, initial: true) { _, active in
-            if active == metric {
-                text = metric.percent(in: controller.state)
-                focused = true
-            } else {
-                focused = false
+    func present(_ metric: PinMetric, in slot: CGRect, toolbar: NSWindow, bar: CGRect) {
+        guard let controller else { return }
+        let rect = CGRect(
+            x: bar.minX + slot.minX,
+            y: bar.midY - slot.height / 2,
+            width: max(1, slot.width),
+            height: slot.height
+        )
+        setFrame(rect, display: true)
+        alphaValue = min(1, slot.width / ToolbarExpansion.fieldWidth)
+        guard self.metric != metric else { return }
+        self.metric = metric
+        lastValid = metric.percent(in: controller.state)
+        field.stringValue = lastValid
+        field.setAccessibilityLabel(String(localized: metric.title))
+        if parent == nil {
+            toolbar.addChildWindow(self, ordered: .above)
+            outsideClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+                [weak self, weak toolbar] event in
+                if event.window !== self, event.window !== toolbar { self?.controller?.endEditingNumber() }
+                return event
             }
+            makeKeyAndOrderFront(nil)
+            // The click arrived in a nonactivating panel, not in the field's window.
+            if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+        }
+        if let editor = field.currentEditor() {
+            editor.string = lastValid
+            editor.selectAll(nil)
+        } else {
+            makeFirstResponder(field)
+            field.selectText(nil)
         }
     }
 
-    private func commit() {
-        guard controller.state.editingMetric == metric else { return }
-        guard metric.accepts(text), let percent = Double(text) else {
-            NSSound.beep()
-            return
+    func controlTextDidChange(_ notification: Notification) {
+        guard let metric, let text = field.currentEditor() else { return }
+        let value = text.string.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "%"))
+        if metric.accepts(value) { lastValid = value }
+        if text.string != lastValid { text.string = lastValid }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        guard let controller, let metric else { return false }
+        switch command {
+        case #selector(NSResponder.insertNewline(_:)):
+            guard let percent = Double(lastValid) else { NSSound.beep(); return true }
+            controller.endEditingNumber()
+            metric.apply(percent / 100, to: controller)
+        case #selector(NSResponder.cancelOperation(_:)):
+            controller.endEditingNumber()
+        default: return false
         }
-        controller.endEditingNumber()
-        metric.apply(percent / 100, to: controller)
+        return true
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        controller?.endEditingNumber()
+    }
+
+    func dismiss() {
+        controller = nil
+        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
+        parent?.removeChildWindow(self)
+        orderOut(nil)
     }
 }

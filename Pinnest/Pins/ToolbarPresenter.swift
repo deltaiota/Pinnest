@@ -48,12 +48,13 @@ final class ToolbarPresenter {
     private let state: PinState
     private let baseSize: CGSize
     private var anchorX: CGFloat = 0
-    private var rightLimit: CGFloat = 0
+    private var screenBounds: CGRect = .zero
     private var displayLink: CADisplayLink?
     private var start = ToolbarExpansion()
     private var target = ToolbarExpansion()
     private var began: CFTimeInterval = 0
-    private var outsideClick: Any?
+    private var editor: ToolbarNumberPanel?
+    private var previousApplication: NSRunningApplication?
     private let room: CGFloat
     private(set) var isVisible = false
 
@@ -123,19 +124,20 @@ final class ToolbarPresenter {
         hint.move(by: delta)
     }
 
-    /// Anchor the collapsed bar, not the changing width. Clamp only when the
-    /// extended trailing edge runs out of screen; shrinking restores the anchor.
+    /// Keep the collapsed centre even when one edge must temporarily clamp to the screen.
     func layout(pin: CGRect, screen: CGRect) {
         let image = pin.insetBy(dx: state.frameInset, dy: state.frameInset)
         let base = PinGeometry.toolbarFrame(pin: image, size: baseSize, screen: screen, gap: 14)
-        anchorX = base.minX.rounded()
-        rightLimit = screen.maxX - 4
+        anchorX = base.minX.rounded() + baseSize.width / 2
+        screenBounds = screen.insetBy(dx: 4, dy: 0)
         place(at: base.minY.rounded())
     }
 
     private func place(at y: CGFloat) {
-        let width = baseSize.width + state.toolbarExpansion.width.rounded()
-        let rect = CGRect(x: min(anchorX, rightLimit - width), y: y, width: width, height: baseSize.height)
+        // Add whole points on both sides so AppKit's frame rounding can't shift the centre.
+        let width = baseSize.width + 2 * (state.toolbarExpansion.width / 2).rounded()
+        let left = max(screenBounds.minX, min(anchorX - width / 2, screenBounds.maxX - width))
+        let rect = CGRect(x: left, y: y, width: width, height: baseSize.height)
         let windowFrame = rect.insetBy(dx: -room, dy: -room)
         if panel.frame != windowFrame { panel.setFrame(windowFrame, display: true) }
     }
@@ -191,6 +193,9 @@ final class ToolbarPresenter {
     private func finishExpansion() {
         displayLink?.invalidate()
         displayLink = nil
+        // A second edit may have interrupted the collapse. Don't give the previous
+        // app focus while a new field is taking over the same keyboard session.
+        if state.editingMetric == nil { restoreApplication() }
         guard state.toolbarExpansion != target else { return }
         state.toolbarExpansion = target
         place(at: frame.minY)
@@ -208,26 +213,27 @@ final class ToolbarPresenter {
         hint.showHUD(metric, value: value, pin: pin, screen: screen)
     }
 
-    func beginEditing(controller: PinController) {
-        hint.hide()
-        panel.onResign = { [weak controller] in controller?.endEditingNumber() }
-        panel.makeKeyAndOrderFront(nil)
-        outsideClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
-            [weak panel] event in
-            if event.window !== panel { panel?.onResign?() }
-            return event
+    func showEditor(for metric: PinMetric, in slot: CGRect, controller: PinController) {
+        guard state.editingMetric == metric else { return }
+        if editor == nil, !NSApp.isActive {
+            previousApplication = NSWorkspace.shared.frontmostApplication
         }
+        let field = editor ?? ToolbarNumberPanel(controller: controller)
+        editor = field
+        field.present(metric, in: slot, toolbar: panel, bar: frame)
     }
 
     func endEditing() {
-        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
-        outsideClick = nil
-        panel.onResign = nil
-        if panel.isKeyWindow {
-            panel.makeFirstResponder(nil)
-            panel.orderOut(nil)
-            panel.orderFrontRegardless()
-        }
+        let field = editor
+        editor = nil
+        field?.dismiss()
+    }
+
+    private func restoreApplication() {
+        defer { previousApplication = nil }
+        guard let previousApplication, previousApplication != .current,
+              NSApp.isActive, NSApp.keyWindow == nil else { return }
+        previousApplication.activate(options: [])
     }
 
     /// Collection behavior does not migrate a window that is already ordered on all
@@ -245,7 +251,8 @@ final class ToolbarPresenter {
     func close() {
         displayLink?.invalidate()
         displayLink = nil
-        if outsideClick != nil { endEditing() }
+        endEditing()
+        restoreApplication()
         hint.close()
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)

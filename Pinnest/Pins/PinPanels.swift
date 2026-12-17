@@ -25,15 +25,9 @@ final class PinPanel: NSPanel {
     }
 }
 
-/// Only the inline percentage editor needs keyboard focus.
+/// The glass and traffic lights should never switch to their key-window appearance.
 final class ToolbarPanel: NSPanel {
-    var onResign: (() -> Void)?
-    override var canBecomeKey: Bool { onResign != nil }
-
-    override func resignKey() {
-        super.resignKey()
-        onResign?()
-    }
+    override var canBecomeKey: Bool { false }
 
     override var canBecomeMain: Bool {
         false

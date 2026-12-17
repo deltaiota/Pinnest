@@ -284,7 +284,7 @@ final class PinController {
         hintWork?.cancel()
         hintWork = nil
         state.apply(hoveredHint: nil)
-        if !isEditingNumber { chrome?.beginEditing(controller: self) }
+        chrome?.hideHint()
         state.editingMetric = metric
         chrome?.updateWidth()
     }

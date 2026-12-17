@@ -34,6 +34,7 @@ struct PinToolbarView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .fixedSize()
+        .coordinateSpace(name: "pinToolbar")
     }
 
     private var separator: some View {

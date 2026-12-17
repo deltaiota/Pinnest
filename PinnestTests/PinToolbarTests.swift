@@ -144,28 +144,32 @@ extension PinWindowSuite {
             #expect(pin.hasShadow)
         }
 
-        @Test func expansionAtRightEdgeReturnsToItsAnchor() async throws {
+        @Test func expansionAtScreenEdgesReturnsToItsAnchor() async throws {
             let manager = PinManager(hoverMonitoring: false)
             defer { manager.closeAll() }
             manager.pin(PinTest.image(width: 120, height: 80))
             let pin = manager.pins[0]
             let screen = pin.screenFrame
-            pin.move(by: CGSize(width: screen.maxX - pin.exactFrame.maxX, height: 0))
-            pin.setToolbar(visible: true)
-            let initial = try #require(pin.chrome?.frame)
-            pin.togglePiercing()
-            pin.toggleStubborn()
-            pin.togglePiercing()
-            let settled = try await PinTest.wait {
-                pin.chrome?.frame.width == initial.width + ToolbarExpansion.optionWidth
+            for left in [true, false] {
+                let delta = left ? screen.minX - pin.exactFrame.minX : screen.maxX - pin.exactFrame.maxX
+                pin.move(by: CGSize(width: delta, height: 0))
+                pin.setToolbar(visible: true)
+                let initial = try #require(pin.chrome?.frame)
+                pin.togglePiercing()
+                pin.toggleStubborn()
+                pin.togglePiercing()
+                let settled = try await PinTest.wait {
+                    pin.chrome?.frame.width == initial.width + ToolbarExpansion.optionWidth
+                }
+                try #require(settled)
+                let wider = try #require(pin.chrome?.frame)
+                #expect(screen.contains(wider))
+                #expect(left ? wider.minX == initial.minX : wider.maxX == initial.maxX)
+                #expect(wider.minY == initial.minY)
+                pin.toggleStubborn()
+                let restored = try await PinTest.wait { pin.chrome?.frame == initial }
+                #expect(restored)
             }
-            try #require(settled)
-            let wider = try #require(pin.chrome?.frame)
-            #expect(screen.contains(wider))
-            #expect(wider.maxX == initial.maxX && wider.minY == initial.minY)
-            pin.toggleStubborn()
-            let restored = try await PinTest.wait { pin.chrome?.frame == initial }
-            #expect(restored)
         }
 
         @Test func moreMenuDescribesEnabledEffectsAndKeepsItsAnchor() async throws {
@@ -205,7 +209,8 @@ extension PinWindowSuite {
                 let expected = width + ToolbarExpansion.optionWidth
                 let expanded = try await PinTest.wait { controller.chrome?.frame.width == expected }
                 #expect(expanded)
-                #expect(controller.chrome?.frame.origin == initial.origin)
+                #expect(controller.chrome?.frame.midX == initial.midX)
+                #expect(controller.chrome?.frame.minY == initial.minY)
                 width = expected
             }
             #expect(controller.state.isFramed && controller.panel.ignoresMouseEvents && controller.state
@@ -219,7 +224,8 @@ extension PinWindowSuite {
                 let expected = width - ToolbarExpansion.optionWidth
                 let collapsed = try await PinTest.wait { controller.chrome?.frame.width == expected }
                 #expect(collapsed)
-                #expect(controller.chrome?.frame.origin == initial.origin)
+                #expect(controller.chrome?.frame.midX == initial.midX)
+                #expect(controller.chrome?.frame.minY == initial.minY)
                 width = expected
             }
             #expect(controller.chrome?.frame.width == initial.width)
