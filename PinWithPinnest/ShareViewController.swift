@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import ImageIO
 import UniformTypeIdentifiers
 
 final class ShareViewController: NSViewController {
@@ -69,10 +70,14 @@ final class ShareViewController: NSViewController {
     }
 
     private func stageImage(from provider: NSItemProvider, in directory: URL) async -> URL? {
-        guard let typeIdentifier = provider.registeredTypeIdentifiers.first(where: {
-            UTType($0)?.conforms(to: .image) == true
-        }) else {
-            return nil
+        // A generic public.image representation can be an archived NSImage, not a file.
+        let typeIdentifier = provider.registeredTypeIdentifiers.first {
+            UTType($0)?.isSubtype(of: .image) == true
+        } ?? UTType.image.identifier
+        if typeIdentifier == UTType.image.identifier,
+           let url = await stageImageObject(from: provider, in: directory)
+        {
+            return url
         }
 
         if let fileURL = await stageFileRepresentation(
@@ -91,6 +96,7 @@ final class ShareViewController: NSViewController {
             return dataURL
         }
 
+        guard typeIdentifier != UTType.image.identifier else { return nil }
         return await stageImageObject(from: provider, in: directory)
     }
 
@@ -101,16 +107,13 @@ final class ShareViewController: NSViewController {
     ) async -> URL? {
         await withCheckedContinuation { continuation in
             provider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { sourceURL, _ in
-                guard let sourceURL else {
+                guard let sourceURL,
+                      let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
+                      let destinationURL = Self.imageURL(for: source, in: directory)
+                else {
                     continuation.resume(returning: nil)
                     return
                 }
-
-                let destinationURL = Self.uniqueStagingURL(
-                    in: directory,
-                    typeIdentifier: typeIdentifier,
-                    sourceExtension: sourceURL.pathExtension
-                )
 
                 do {
                     try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
@@ -134,16 +137,18 @@ final class ShareViewController: NSViewController {
                     return
                 }
 
-                let destinationURL = Self.uniqueStagingURL(
-                    in: directory,
-                    typeIdentifier: typeIdentifier,
-                    sourceExtension: nil
-                )
-
-                do {
-                    try data.write(to: destinationURL, options: .atomic)
-                    continuation.resume(returning: destinationURL)
-                } catch {
+                if let source = CGImageSourceCreateWithData(data as CFData, nil),
+                   let url = Self.imageURL(for: source, in: directory)
+                {
+                    continuation.resume(returning: Self.write(data, to: url))
+                } else if data.starts(with: "bplist".utf8),
+                          let image = try? NSKeyedUnarchiver.unarchivedObject(
+                              ofClass: NSImage.self,
+                              from: data
+                          )
+                {
+                    continuation.resume(returning: Self.stage(image, in: directory))
+                } else {
                     continuation.resume(returning: nil)
                 }
             }
@@ -155,41 +160,34 @@ final class ShareViewController: NSViewController {
 
         return await withCheckedContinuation { continuation in
             provider.loadObject(ofClass: NSImage.self) { object, _ in
-                guard let image = object as? NSImage,
-                      let data = image.tiffRepresentation
-                else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-
-                let destinationURL = Self.uniqueStagingURL(
-                    in: directory,
-                    typeIdentifier: UTType.tiff.identifier,
-                    sourceExtension: nil
-                )
-
-                do {
-                    try data.write(to: destinationURL, options: .atomic)
-                    continuation.resume(returning: destinationURL)
-                } catch {
-                    continuation.resume(returning: nil)
-                }
+                continuation.resume(returning: (object as? NSImage).flatMap { Self.stage($0, in: directory) })
             }
         }
     }
 
-    private nonisolated static func uniqueStagingURL(
-        in directory: URL,
-        typeIdentifier: String,
-        sourceExtension: String?
-    ) -> URL {
-        let fileExtension = sourceExtension.flatMap { $0.isEmpty ? nil : $0 }
-            ?? UTType(typeIdentifier)?.preferredFilenameExtension
-        let name = UUID().uuidString
-        return directory.appendingPathComponent(
-            fileExtension.map { "\(name).\($0)" } ?? name,
-            isDirectory: false
+    private nonisolated static func imageURL(for source: CGImageSource, in directory: URL) -> URL? {
+        guard let identifier = CGImageSourceGetType(source),
+              let type = UTType(identifier as String), type.conforms(to: .image),
+              let suffix = type.preferredFilenameExtension,
+              CGImageSourceGetCount(source) > 0 else { return nil }
+        return directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(suffix)
+    }
+
+    private nonisolated static func stage(_ image: NSImage, in directory: URL) -> URL? {
+        guard let data = image.tiffRepresentation else { return nil }
+        return write(
+            data,
+            to: directory.appendingPathComponent(UUID().uuidString).appendingPathExtension("tiff")
         )
+    }
+
+    private nonisolated static func write(_ data: Data, to url: URL) -> URL? {
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
     }
 
     private func containingApplicationURL() throws -> URL {
