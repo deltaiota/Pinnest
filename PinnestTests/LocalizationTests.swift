@@ -4,9 +4,14 @@
 //
 
 import Foundation
+@testable import Pinnest
 import Testing
 
 struct LocalizationTests {
+    @Test func moreHintMatchesTheActiveMenuLanguage() {
+        #expect(ToolbarHint.more.plainText == String(localized: "More"))
+    }
+
     @Test func simplifiedChineseCatalogCompilesIntoTheAppBundle() throws {
         let path = try #require(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj"))
         let bundle = try #require(Bundle(path: path))
@@ -26,7 +31,7 @@ struct LocalizationTests {
             "Close pin": "关闭图像",
             "Copy to clipboard": "复制到剪贴板",
             "Crop": "裁剪",
-            "Crop image": "裁剪图像",
+            "CropEditorToolbar.Body.cropImage": "裁剪图像",
             "Drag as image file": "拖拽图像为文件",
             "Frame": "边框",
             "More": "更多",
@@ -45,7 +50,7 @@ struct LocalizationTests {
             "Pinned Image.png": "钉住的图像.png",
             "Quit Pinnest": "退出Pinnest",
             "Reset size, rotation & opacity": "重置大小、旋转和不透明度",
-            "Reset": "重置",
+            "CropEditorToolbar.Body.reset": "重置",
             "Resize crop area": "调整裁剪区域",
             "Rotate clockwise": "顺时针旋转",
             "Rotate counterclockwise": "逆时针旋转",

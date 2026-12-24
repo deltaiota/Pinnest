@@ -7,6 +7,7 @@ import AppKit
 import Foundation
 import SFSafeSymbols
 import SwiftUI
+import TranslateKit
 
 enum ToolbarHint: Hashable {
     case copy
@@ -40,7 +41,7 @@ enum ToolbarHint: Hashable {
                 Text(verbatim: " — ") + Self.symbol(.arrowUpAndDown) + Text(verbatim: " ") +
                 Self.localized("drag, or click to type")
         case .more:
-            Self.localized("More").bold()
+            Text(TK.Action.more).bold()
         }
     }
 
@@ -56,7 +57,7 @@ enum ToolbarHint: Hashable {
             return "\(string(tool.label(shift: false))) / Shift + \(string(tool.label(shift: true)))"
         case .reset: return string("Reset size, rotation & opacity")
         case let .metric(metric): return "\(string(metric.title)) — \(string("drag, or click to type"))"
-        case .more: return string("More")
+        case .more: return TK.Action.more
         }
     }
 

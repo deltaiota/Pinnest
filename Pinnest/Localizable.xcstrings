@@ -34,6 +34,7 @@
       }
     },
     "Cancel" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -225,7 +226,7 @@
         }
       }
     },
-    "Crop image" : {
+    "CropEditorToolbar.Body.cropImage" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -344,6 +345,7 @@
       }
     },
     "More" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "More" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "更多" } }
@@ -543,7 +545,7 @@
         }
       }
     },
-    "Reset" : {
+    "CropEditorToolbar.Body.reset" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {

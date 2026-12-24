@@ -7,6 +7,7 @@ import AppKit
 import Observation
 import SFSafeSymbols
 import SwiftUI
+import TranslateKit
 
 @MainActor
 final class CropEditor {
@@ -252,7 +253,7 @@ struct CropEditorToolbar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button(NSLocalizedString("Cancel", comment: "Cancel crop editing")) {
+            Button(TK.Action.cancel) {
                 editor.cancel()
             }
             .keyboardShortcut(.cancelAction)
@@ -278,7 +279,7 @@ struct CropEditorToolbar: View {
 
             Divider().frame(height: 20)
 
-            Button("Reset") {
+            Button(#tk("Reset", c: "Restore the full crop and its original orientation")) {
                 scaleDraft = nil
                 angleDraft = nil
                 editor.resetCrop()
@@ -297,7 +298,7 @@ struct CropEditorToolbar: View {
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
-            .accessibilityLabel(NSLocalizedString("Crop image", comment: "Confirm image crop"))
+            .accessibilityLabel(#tk("Crop image", c: "Confirm image crop"))
         }
         .controlSize(.regular)
         .font(.system(size: 12))

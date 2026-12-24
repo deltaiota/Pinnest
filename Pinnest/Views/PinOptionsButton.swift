@@ -1,6 +1,7 @@
 import AppKit
 import SFSafeSymbols
 import SwiftUI
+import TranslateKit
 
 private enum PinOption: CaseIterable {
     case frame, piercing, stubborn
@@ -100,7 +101,7 @@ struct PinOptionsButton: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("More"))
+        .accessibilityLabel(TK.Action.more)
         .accessibilityValue(Text(
             verbatim: active.map { String(localized: $0.title) }
                 .formatted(.list(type: .and))

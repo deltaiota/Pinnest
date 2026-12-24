@@ -1,5 +1,5 @@
 {
-  "originHash" : "89530b55aef41808db5d3809e9c31bf455d66b63abb0285b5417be1962d2f16e",
+  "originHash" : "ddca42c7a8341d7e802576e81f9bc3a8b53b9cb830929a2a1a048778fa29e430",
   "pins" : [
     {
       "identity" : "launchatlogin-modern",
@@ -26,6 +26,24 @@
       "state" : {
         "revision" : "79bc9e872948e47877e76f194cb0c8e0412b0b90",
         "version" : "2.9.5"
+      }
+    },
+    {
+      "identity" : "swift-syntax",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-syntax.git",
+      "state" : {
+        "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
+        "version" : "604.0.0"
+      }
+    },
+    {
+      "identity" : "translatekit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FlineDev/TranslateKit",
+      "state" : {
+        "revision" : "d65b1a5c8a4698fedb8d434f12d5cfbf76bac73c",
+        "version" : "1.3.0"
       }
     }
   ],

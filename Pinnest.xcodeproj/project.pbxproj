@@ -10,6 +10,7 @@
 		AA0000010000000000000003 /* LaunchAtLogin in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000010000000000000002 /* LaunchAtLogin */; };
 		BB0000010000000000000003 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = BB0000010000000000000002 /* Sparkle */; };
 		CC0000010000000000000003 /* SFSafeSymbols in Frameworks */ = {isa = PBXBuildFile; productRef = CC0000010000000000000002 /* SFSafeSymbols */; };
+		EE0000010000000000000003 /* TranslateKit in Frameworks */ = {isa = PBXBuildFile; productRef = EE0000010000000000000002 /* TranslateKit */; };
 		E10000010000000000000001 /* Pin with Pinnest.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = E10000030000000000000003 /* Pin with Pinnest.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -104,6 +105,7 @@
 				AA0000010000000000000003 /* LaunchAtLogin in Frameworks */,
 				BB0000010000000000000003 /* Sparkle in Frameworks */,
 				CC0000010000000000000003 /* SFSafeSymbols in Frameworks */,
+				EE0000010000000000000003 /* TranslateKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -169,6 +171,7 @@
 				AA0000010000000000000002 /* LaunchAtLogin */,
 				BB0000010000000000000002 /* Sparkle */,
 				CC0000010000000000000002 /* SFSafeSymbols */,
+				EE0000010000000000000002 /* TranslateKit */,
 			);
 			productName = Pinnest;
 			productReference = 28F4D6523019E8A900B60493 /* Pinnest.app */;
@@ -254,6 +257,7 @@
 				AA0000010000000000000001 /* XCRemoteSwiftPackageReference "LaunchAtLogin-Modern" */,
 				BB0000010000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				CC0000010000000000000001 /* XCRemoteSwiftPackageReference "SFSafeSymbols" */,
+				EE0000010000000000000001 /* XCRemoteSwiftPackageReference "TranslateKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 28F4D6533019E8A900B60493 /* Products */;
@@ -686,7 +690,7 @@
 			repositoryURL = "https://github.com/sparkle-project/Sparkle";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 2.9.4;
+				minimumVersion = 2.9.5;
 			};
 		};
 		CC0000010000000000000001 /* XCRemoteSwiftPackageReference "SFSafeSymbols" */ = {
@@ -695,6 +699,14 @@
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 7.0.0;
+			};
+		};
+		EE0000010000000000000001 /* XCRemoteSwiftPackageReference "TranslateKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FlineDev/TranslateKit";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.3.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -714,6 +726,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = CC0000010000000000000001 /* XCRemoteSwiftPackageReference "SFSafeSymbols" */;
 			productName = SFSafeSymbols;
+		};
+		EE0000010000000000000002 /* TranslateKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EE0000010000000000000001 /* XCRemoteSwiftPackageReference "TranslateKit" */;
+			productName = TranslateKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
