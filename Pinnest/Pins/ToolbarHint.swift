@@ -3,7 +3,6 @@
 //  Pinnest
 //
 
-import AppKit
 import Foundation
 import SFSafeSymbols
 import SwiftUI
@@ -69,12 +68,8 @@ enum ToolbarHint: Hashable {
         Text(Image(systemSymbol: symbol))
     }
 
-    /// `pointer.arrow.rays` is the unfilled click pointer requested for hints. Before
-    /// macOS 26 the same glyph is named `cursorarrow.rays`.
     private static var pointer: Text {
-        let names = ["pointer.arrow.rays", "cursorarrow.rays"]
-        let name = names.first { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil }
-            ?? "cursorarrow.rays"
-        return symbol(SFSymbol(rawValue: name))
+        if #available(macOS 26.0, *) { symbol(.pointerArrowRays) }
+        else { symbol(.cursorarrowRays) }
     }
 }

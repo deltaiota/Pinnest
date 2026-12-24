@@ -19,7 +19,7 @@ private enum PinOption: CaseIterable {
         case .frame: .insetFilledRectangle
         case .piercing:
             if #available(macOS 26.0, *) { .pointerArrow }
-            else { SFSymbol(rawValue: "cursorarrow") }
+            else { .cursorarrow }
         case .stubborn: .lockFill
         }
     }

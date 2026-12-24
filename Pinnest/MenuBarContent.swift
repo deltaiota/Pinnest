@@ -6,6 +6,7 @@
 import AppKit
 import Combine
 import LaunchAtLogin
+import SFSafeSymbols
 import Sparkle
 import SwiftUI
 import UniformTypeIdentifiers
@@ -142,7 +143,7 @@ private struct CheckForUpdatesButton: View {
     }
 
     var body: some View {
-        Button("Check for Updates…", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
+        Button("Check for Updates…", systemSymbol: .arrowTrianglehead2ClockwiseRotate90) {
             updater.checkForUpdates()
         }
         .disabled(!viewModel.canCheckForUpdates)

@@ -78,7 +78,7 @@ struct CropRotationDial: View {
                     .offset(y: -14)
                     .rotationEffect(.degrees(Double(index) * 30))
             }
-            Image(systemSymbol: .arrowTriangle2Circlepath)
+            Image(systemSymbol: .arrowTrianglehead2ClockwiseRotate90)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
             Capsule()
